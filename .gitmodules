@@ -1,0 +1,3 @@
+[submodule "pdf-translator-backend"]
+	path = pdf-translator-backend
+	url = https://github.com/LionelLongTo/pdf-novel-translator.git

@@ -1,0 +1,161 @@
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
+
+/**
+ * NovelTrans API service client
+ */
+export const api = {
+  /**
+   * Lấy danh sách tất cả các Job dịch thuật
+   */
+  async getJobs() {
+    const res = await fetch(`${API_BASE_URL}/translate/`);
+    if (!res.ok) throw new Error('Không thể tải danh sách tài liệu.');
+    return res.json();
+  },
+
+  /**
+   * Lấy thông tin chi tiết và tiến trình dịch của Job
+   */
+  async getJobStatus(jobId) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}`);
+    if (!res.ok) throw new Error('Không thể lấy thông tin chi tiết bản dịch.');
+    return res.json();
+  },
+
+  /**
+   * Lấy danh sách các chunk dịch song ngữ của Job
+   */
+  async getChunks(jobId) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}/chunks`);
+    if (!res.ok) throw new Error('Không thể tải các phần văn bản dịch.');
+    return res.json();
+  },
+
+  /**
+   * Tải lên một tệp tin PDF để dịch thuật
+   */
+  async uploadPdf(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch(`${API_BASE_URL}/translate/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Lỗi khi tải tệp PDF lên.');
+    }
+    return res.json();
+  },
+
+  /**
+   * Bắt đầu hoặc Tiếp tục quá trình dịch thuật
+   */
+  async startTranslation(jobId, settings = {}) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Không thể bắt đầu dịch thuật.');
+    }
+    return res.json();
+  },
+
+  /**
+   * Tạm dừng quá trình dịch thuật
+   */
+  async pauseTranslation(jobId) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}/pause`, {
+      method: 'POST',
+    });
+    if (!res.ok) throw new Error('Không thể tạm dừng dịch thuật.');
+    return res.json();
+  },
+
+  /**
+   * Reset trạng thái dịch của toàn bộ sách hoặc một khoảng trang nhất định
+   */
+  async resetTranslation(jobId, startPage = null, endPage = null) {
+    let url = `${API_BASE_URL}/translate/${jobId}/reset`;
+    const params = [];
+    if (startPage !== null) params.push(`start_page=${startPage}`);
+    if (endPage !== null) params.push(`end_page=${endPage}`);
+    if (params.length > 0) url += `?${params.join('&')}`;
+
+    const res = await fetch(url, {
+      method: 'POST',
+    });
+    if (!res.ok) throw new Error('Không thể đặt lại tiến trình dịch.');
+    return res.json();
+  },
+
+  /**
+   * Lấy danh sách bảng từ vựng (Glossary) của Job
+   */
+  async getGlossary(jobId) {
+    const res = await fetch(`${API_BASE_URL}/jobs/${jobId}/glossary`);
+    if (!res.ok) throw new Error('Không thể lấy bảng từ vựng.');
+    return res.json();
+  },
+
+  /**
+   * Lưu bảng từ vựng (Glossary) tùy chỉnh mới cho Job
+   */
+  async saveGlossary(jobId, items) {
+    const res = await fetch(`${API_BASE_URL}/jobs/${jobId}/glossary`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(items),
+    });
+    if (!res.ok) throw new Error('Không thể lưu bảng từ vựng.');
+    return res.json();
+  },
+
+  /**
+   * Lưu cấu hình (văn phong, cổng dịch, chỉ dẫn) của Job
+   */
+  async saveSettings(jobId, settings) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Không thể lưu cấu hình dịch.');
+    }
+    return res.json();
+  },
+
+  /**
+   * Quét sách tự động đề xuất từ vựng (Glossary Scan)
+   */
+  async scanGlossary(jobId) {
+    const res = await fetch(`${API_BASE_URL}/jobs/${jobId}/glossary/scan`, {
+      method: 'POST',
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Lỗi khi quét từ vựng tự động.');
+    }
+    return res.json();
+  },
+
+  /**
+   * Trả về đường dẫn tải PDF
+   */
+  getPdfDownloadUrl(jobId, force = false) {
+    return `${API_BASE_URL}/translate/${jobId}/download/pdf${force ? '?force=true' : ''}`;
+  },
+
+  /**
+   * Trả về đường dẫn tải HTML
+   */
+  getHtmlDownloadUrl(jobId) {
+    return `${API_BASE_URL}/translate/${jobId}/download/html`;
+  }
+};
