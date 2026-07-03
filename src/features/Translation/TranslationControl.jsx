@@ -10,6 +10,8 @@ export function TranslationControl({
   setCustomInstructions, 
   translatorProvider,
   setTranslatorProvider,
+  translatorModel,
+  setTranslatorModel,
   onStart, 
   onPause, 
   onResetClick 
@@ -54,8 +56,37 @@ export function TranslationControl({
           >
             <option value="openrouter">OpenRouter API (Tài khoản OpenRouter)</option>
             <option value="google">Google Gemini API (Xoay vòng 5 Keys cá nhân)</option>
+            <option value="alibaba">Alibaba Model Studio (Qwen Singapore)</option>
           </select>
         </div>
+
+        {translatorProvider === 'alibaba' && (
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">Mẫu mô hình (Model)</label>
+            <select 
+              className="form-select"
+              value={translatorModel}
+              onChange={(e) => setTranslatorModel(e.target.value)}
+            >
+              <optgroup label="DeepSeek (Ưu tiên)">
+                <option value="deepseek-v4-pro">DeepSeek V4 Pro (Cực mạnh)</option>
+                <option value="deepseek-v4-flash">DeepSeek V4 Flash (Nhanh & rẻ)</option>
+                <option value="deepseek-v3.2">DeepSeek V3.2 (Bản ổn định)</option>
+              </optgroup>
+              <optgroup label="GLM (Zhipu)">
+                <option value="glm-5.2">GLM-5.2 (Thông minh vượt trội)</option>
+                <option value="glm-5.1">GLM-5.1 (Bản tiền nhiệm)</option>
+              </optgroup>
+              <optgroup label="Qwen (Alibaba)">
+                <option value="qwen3.7-plus">Qwen 3.7 Plus (Mới nhất)</option>
+                <option value="qwen-plus">Qwen Plus (Cân bằng & Tốc độ)</option>
+                <option value="qwen3.7-max-preview">Qwen 3.7 Max Preview (Cực mạnh)</option>
+                <option value="qwen-max">Qwen Max (Thông minh nhất)</option>
+                <option value="qwen3.6-plus">Qwen 3.6 Plus (Ổn định)</option>
+              </optgroup>
+            </select>
+          </div>
+        )}
 
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">Văn phong dịch thuật</label>

@@ -56,6 +56,7 @@ function App() {
   
   // State Cổng dịch (Provider)
   const [translatorProvider, setTranslatorProvider] = useState('openrouter');
+  const [translatorModel, setTranslatorModel] = useState('deepseek-v4-pro');
 
 
   // Tận dụng custom hook để quản lý trạng thái Job & Polling tiến độ
@@ -90,6 +91,7 @@ function App() {
       setToneStyle(activeJob.tone_style || 'literary');
       setCustomInstructions(activeJob.custom_instructions || '');
       setTranslatorProvider(activeJob.translator_provider || 'openrouter');
+      setTranslatorModel(activeJob.translator_model || 'deepseek-v4-pro');
     }
   }, [activeJob]);
 
@@ -172,6 +174,7 @@ function App() {
         tone_style: toneStyle,
         custom_instructions: customInstructions,
         translator_provider: translatorProvider,
+        translator_model: translatorModel,
         glossary: glossary.map(item => ({
           term_en: item.term_en,
           term_vi: item.term_vi,
@@ -216,6 +219,7 @@ function App() {
         tone_style: toneStyle,
         custom_instructions: customInstructions,
         translator_provider: translatorProvider,
+        translator_model: translatorModel,
         glossary: glossary.map(item => ({
           term_en: item.term_en,
           term_vi: item.term_vi,
@@ -557,6 +561,8 @@ function App() {
                 setCustomInstructions={setCustomInstructions}
                 translatorProvider={translatorProvider}
                 setTranslatorProvider={setTranslatorProvider}
+                translatorModel={translatorModel}
+                setTranslatorModel={setTranslatorModel}
                 onStart={handleStartTranslate}
                 onPause={handlePauseTranslate}
                 onResetClick={() => setShowResetModal(true)}
