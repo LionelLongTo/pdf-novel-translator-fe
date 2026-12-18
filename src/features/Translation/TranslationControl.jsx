@@ -57,8 +57,39 @@ export function TranslationControl({
             <option value="openrouter">OpenRouter API (Tài khoản OpenRouter)</option>
             <option value="google">Google Gemini API (Xoay vòng 5 Keys cá nhân)</option>
             <option value="alibaba">Alibaba Model Studio (Qwen Singapore)</option>
+            <option value="antigravity">Antigravity CLI (agy - tài khoản Google)</option>
           </select>
         </div>
+
+        {translatorProvider === 'antigravity' && (
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">Mẫu mô hình (Model)</label>
+            <select
+              className="form-select"
+              value={translatorModel}
+              onChange={(e) => setTranslatorModel(e.target.value)}
+            >
+              {/* Danh sách lấy từ lệnh `agy models` */}
+              <optgroup label="Gemini 4 Neon">
+                <option value="gemini-4-neon-low">Gemini 4 Neon (Low)</option>
+                <option value="gemini-4-neon-medium">Gemini 4 Neon (Medium)</option>
+                <option value="gemini-4-neon-high">Gemini 4 Neon (High)</option>
+                <option value="gemini-4-neon-xhigh">Gemini 4 Neon (XHigh)</option>
+              </optgroup>
+              <optgroup label="Gemini 4 Carbon">
+                <option value="gemini-4-carbon-low">Gemini 4 Carbon (Low)</option>
+                <option value="gemini-4-carbon-medium">Gemini 4 Carbon (Medium)</option>
+                <option value="gemini-4-carbon-high">Gemini 4 Carbon (High)</option>
+              </optgroup>
+              <optgroup label="Gemini 4 Hydrogen">
+                <option value="gemini-4-hydrogen-low">Gemini 4 Hydrogen (Low)</option>
+                <option value="gemini-4-hydrogen-medium">Gemini 4 Hydrogen (Medium)</option>
+                <option value="gemini-4-hydrogen-high">Gemini 4 Hydrogen (High)</option>
+                <option value="gemini-4-hydrogen-xhigh">Gemini 4 Hydrogen (XHigh)</option>
+              </optgroup>
+            </select>
+          </div>
+        )}
 
         {translatorProvider === 'alibaba' && (
           <div className="form-group" style={{ marginBottom: 0 }}>

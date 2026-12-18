@@ -58,6 +58,17 @@ function App() {
   const [translatorProvider, setTranslatorProvider] = useState('openrouter');
   const [translatorModel, setTranslatorModel] = useState('deepseek-v4-pro');
 
+  // Đổi provider kèm đổi model cho khớp: Antigravity dùng model Gemini (gemini-...), các provider khác dùng model mặc định cũ
+  const handleProviderChange = (provider) => {
+    setTranslatorProvider(provider);
+    const isGeminiModel = (translatorModel || '').startsWith('gemini');
+    if (provider === 'antigravity' && !isGeminiModel) {
+      setTranslatorModel('gemini-4-neon-medium');
+    } else if (provider !== 'antigravity' && isGeminiModel) {
+      setTranslatorModel('deepseek-v4-pro');
+    }
+  };
+
 
   // Tận dụng custom hook để quản lý trạng thái Job & Polling tiến độ
   const { 
@@ -420,10 +431,11 @@ function App() {
               <select 
                 className="form-select"
                 value={translatorProvider}
-                onChange={(e) => setTranslatorProvider(e.target.value)}
+                onChange={(e) => handleProviderChange(e.target.value)}
               >
                 <option value="openrouter">OpenRouter API (Tài khoản OpenRouter)</option>
                 <option value="google">Google Gemini API (Xoay vòng 5 Keys cá nhân)</option>
+                <option value="antigravity">Antigravity CLI (agy - tài khoản Google)</option>
               </select>
             </div>
 
@@ -560,7 +572,7 @@ function App() {
                 customInstructions={customInstructions}
                 setCustomInstructions={setCustomInstructions}
                 translatorProvider={translatorProvider}
-                setTranslatorProvider={setTranslatorProvider}
+                setTranslatorProvider={handleProviderChange}
                 translatorModel={translatorModel}
                 setTranslatorModel={setTranslatorModel}
                 onStart={handleStartTranslate}
