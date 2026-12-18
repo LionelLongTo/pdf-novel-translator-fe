@@ -316,6 +316,12 @@ body {
   position: relative;
 }
 
+/* Không cho flexbox ép nhỏ các khối con (glass-card có overflow: hidden sẽ bị cắt mất nút ở cuối);
+   để chúng giữ đủ chiều cao và .main-content tự cuộn */
+.main-content > * {
+  flex-shrink: 0;
+}
+
 /* Header bar */
 .top-header {
   display: flex;
