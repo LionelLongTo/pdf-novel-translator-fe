@@ -58,13 +58,18 @@ function App() {
   const [translatorProvider, setTranslatorProvider] = useState('openrouter');
   const [translatorModel, setTranslatorModel] = useState('deepseek-v4-pro');
 
-  // Đổi provider kèm đổi model cho khớp: Antigravity dùng model Gemini (gemini-...), các provider khác dùng model mặc định cũ
+  // Đổi provider kèm đổi model cho khớp: Antigravity dùng model Gemini (gemini-...), Claude dùng sonnet/opus/haiku,
+  // các provider khác dùng model mặc định cũ
   const handleProviderChange = (provider) => {
     setTranslatorProvider(provider);
-    const isGeminiModel = (translatorModel || '').startsWith('gemini');
-    if (provider === 'antigravity' && !isGeminiModel) {
-      setTranslatorModel('gemini-4-neon-medium');
-    } else if (provider !== 'antigravity' && isGeminiModel) {
+    const model = translatorModel || '';
+    const isGeminiModel = model.startsWith('gemini');
+    const isClaudeModel = ['sonnet', 'opus', 'haiku'].includes(model) || model.startsWith('claude');
+    if (provider === 'antigravity') {
+      if (!isGeminiModel) setTranslatorModel('gemini-4-neon-medium');
+    } else if (provider === 'claude') {
+      if (!isClaudeModel) setTranslatorModel('sonnet');
+    } else if (isGeminiModel || isClaudeModel) {
       setTranslatorModel('deepseek-v4-pro');
     }
   };
@@ -435,7 +440,9 @@ function App() {
               >
                 <option value="openrouter">OpenRouter API (Tài khoản OpenRouter)</option>
                 <option value="google">Google Gemini API (Xoay vòng 5 Keys cá nhân)</option>
+                <option value="alibaba">Alibaba Model Studio (Qwen Singapore)</option>
                 <option value="antigravity">Antigravity CLI (agy - tài khoản Google)</option>
+                <option value="claude">Claude CLI (claude - tài khoản Claude)</option>
               </select>
             </div>
 

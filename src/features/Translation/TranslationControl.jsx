@@ -58,8 +58,27 @@ export function TranslationControl({
             <option value="google">Google Gemini API (Xoay vòng 5 Keys cá nhân)</option>
             <option value="alibaba">Alibaba Model Studio (Qwen Singapore)</option>
             <option value="antigravity">Antigravity CLI (agy - tài khoản Google)</option>
+            <option value="claude">Claude CLI (claude - tài khoản Claude)</option>
           </select>
         </div>
+
+        {translatorProvider === 'claude' && (
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">Mẫu mô hình (Model)</label>
+            <select
+              className="form-select"
+              value={translatorModel}
+              onChange={(e) => setTranslatorModel(e.target.value)}
+            >
+              <option value="sonnet">Claude Sonnet (cân bằng chất lượng & hạn mức)</option>
+              <option value="opus">Claude Opus (dịch hay nhất, tốn hạn mức hơn)</option>
+              <option value="haiku">Claude Haiku (nhanh, tiết kiệm)</option>
+            </select>
+            <small style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>
+              Nếu Claude từ chối dịch một đoạn, đoạn đó sẽ tự chuyển sang Antigravity CLI.
+            </small>
+          </div>
+        )}
 
         {translatorProvider === 'antigravity' && (
           <div className="form-group" style={{ marginBottom: 0 }}>
