@@ -146,6 +146,34 @@ export const api = {
   },
 
   /**
+   * Nội dung cho chế độ đọc truyện (chỉ bản tiếng Việt, đã chia đoạn / chương)
+   */
+  async getReader(jobId) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}/reader`);
+    if (!res.ok) throw new Error('Không tải được nội dung để đọc.');
+    return res.json();
+  },
+
+  /**
+   * Cài đặt hàng đợi: số cuốn chạy cùng lúc, số cuốn đang chạy, tốc độ đo được của từng provider
+   */
+  async getQueueSettings() {
+    const res = await fetch(`${API_BASE_URL}/queue/settings`);
+    if (!res.ok) throw new Error('Không tải được cài đặt hàng đợi.');
+    return res.json();
+  },
+
+  async updateQueueSettings(maxConcurrent) {
+    const res = await fetch(`${API_BASE_URL}/queue/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ max_concurrent: maxConcurrent }),
+    });
+    if (!res.ok) throw new Error('Không đổi được số cuốn chạy cùng lúc.');
+    return res.json();
+  },
+
+  /**
    * Xóa hẳn một cuốn sách (bản dịch, bảng từ vựng, file PDF gốc và file kết quả)
    */
   async deleteJob(jobId) {

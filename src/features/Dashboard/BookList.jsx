@@ -1,6 +1,6 @@
 import React from 'react';
-import { Upload, Trash2 } from 'lucide-react';
-import { getStatusInfo, displayName } from '../../lib/status';
+import { Upload, Trash2, Minus, Plus, Bell, BellOff, BellRing } from 'lucide-react';
+import { getStatusInfo, displayName, formatEta } from '../../lib/status';
 
 export function BookList({
   jobs,
@@ -8,10 +8,56 @@ export function BookList({
   onSelectJob,
   onDeleteJob,
   loading,
-  onAddBookClick
+  onAddBookClick,
+  queue,
+  onChangeConcurrency,
+  notifyState,
+  onEnableNotify
 }) {
+  const queuedCount = jobs.filter(j => j.status === 'queued').length;
+
   return (
     <>
+      {queue && (
+        <div className="queue-panel">
+          <div className="queue-row">
+            <span className="queue-label">Dịch cùng lúc</span>
+            <div className="stepper" role="group" aria-label="Số cuốn dịch cùng lúc">
+              <button
+                onClick={() => onChangeConcurrency(queue.max_concurrent - 1)}
+                disabled={queue.max_concurrent <= queue.min}
+                aria-label="Giảm số cuốn dịch cùng lúc"
+              ><Minus size={13} /></button>
+              <span className="stepper-value">{queue.max_concurrent}</span>
+              <button
+                onClick={() => onChangeConcurrency(queue.max_concurrent + 1)}
+                disabled={queue.max_concurrent >= queue.max}
+                aria-label="Tăng số cuốn dịch cùng lúc"
+              ><Plus size={13} /></button>
+            </div>
+          </div>
+          <div className="queue-meta">
+            Đang dịch {queue.running} · Chờ {queuedCount}
+          </div>
+          <button
+            className={`notify-btn notify-${notifyState}`}
+            onClick={onEnableNotify}
+            disabled={notifyState === 'granted' || notifyState === 'unsupported'}
+            title={
+              notifyState === 'denied'
+                ? 'Trình duyệt đang chặn thông báo. Hãy cho phép thông báo cho trang này trong cài đặt trình duyệt.'
+                : notifyState === 'unsupported' ? 'Trình duyệt không hỗ trợ thông báo.' : undefined
+            }
+          >
+            {notifyState === 'granted' ? <BellRing size={14} /> : notifyState === 'denied' ? <BellOff size={14} /> : <Bell size={14} />}
+            {notifyState === 'granted' ? 'Sẽ báo khi dịch xong'
+              : notifyState === 'denied' ? 'Thông báo đang bị chặn'
+              : notifyState === 'unsupported' ? 'Không hỗ trợ thông báo'
+              : 'Bật thông báo khi dịch xong'}
+          </button>
+        </div>
+      )}
+
       <div className="sidebar-section-title">
         <span>Kệ băng của bạn</span>
         <span className="sidebar-count">{jobs.length}</span>
@@ -27,6 +73,7 @@ export function BookList({
             const status = getStatusInfo(job);
             const name = displayName(job);
             const showProgress = job.status === 'translating' || (job.progress > 0 && job.progress < 100);
+            const eta = status.running ? formatEta(job.eta_seconds) : null;
             return (
               <div
                 key={job.id}
@@ -50,6 +97,7 @@ export function BookList({
                       <div style={{ width: `${Math.max(0, Math.min(100, job.progress || 0))}%` }} />
                     </div>
                   )}
+                  {eta && <div className="book-eta">Còn {eta}</div>}
                 </div>
                 <button
                   className="book-delete-btn"

@@ -1,17 +1,8 @@
 import React, { useMemo } from 'react';
 import { BookOpen, Search, RefreshCw } from 'lucide-react';
+import { renderInline } from '../../lib/markup';
 
 const PAGE_MARK = /^-+\s*(?:page|trang)\s*(\d+)\s*-+$/i;
-
-// Đổi *nghiêng* / **đậm** (markdown do AI sinh ra) thành thẻ React, giữ nguyên phần chữ còn lại
-function renderInline(text, keyPrefix) {
-  const parts = text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g);
-  return parts.map((part, i) => {
-    if (/^\*\*[^*\n]+\*\*$/.test(part)) return <strong key={`${keyPrefix}-${i}`}>{part.slice(2, -2)}</strong>;
-    if (/^\*[^*\n]+\*$/.test(part)) return <em key={`${keyPrefix}-${i}`}>{part.slice(1, -1)}</em>;
-    return part;
-  });
-}
 
 // Mỗi dòng là một đoạn văn; dòng '--- PAGE N ---' hiện thành nhãn trang nhỏ
 function RichText({ text }) {

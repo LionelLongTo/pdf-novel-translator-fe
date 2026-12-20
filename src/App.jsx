@@ -6,10 +6,11 @@ import {
   Sparkles,
   FileDown,
   Trash2,
-  Wand2
+  Wand2,
+  BookOpen
 } from 'lucide-react';
 import { api } from './lib/api';
-import { getStatusInfo, displayName, TONE_LABELS } from './lib/status';
+import { getStatusInfo, displayName, formatEta, TONE_LABELS, PROVIDER_LABELS } from './lib/status';
 import { useJobStatus } from './hooks/useJobStatus';
 import { DragDropUpload } from './components/DragDropUpload';
 import { EmptyState } from './components/EmptyState';
@@ -20,6 +21,7 @@ import { BookList } from './features/Dashboard/BookList';
 import { TranslationControl } from './features/Translation/TranslationControl';
 import { GlossaryEditor } from './features/Glossary/GlossaryEditor';
 import { BilingualReader } from './features/Reader/BilingualReader';
+import { ReaderMode } from './features/Reader/ReaderMode';
 
 const toGlossaryPayload = (items) => items.map(item => ({
   term_en: item.term_en,
@@ -48,6 +50,12 @@ function App() {
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
+  const [showReader, setShowReader] = useState(false);
+  const [queue, setQueue] = useState(null);
+  const [notifyState, setNotifyState] = useState(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
+  const prevStatusRef = useRef(null);
 
   // State Upload
   const [newUploadedJob, setNewUploadedJob] = useState(null);
@@ -98,8 +106,12 @@ function App() {
   const fetchJobs = useCallback(async (silent = false) => {
     if (!silent) setLoadingJobs(true);
     try {
-      const data = await api.getJobs();
+      const [data, queueData] = await Promise.all([
+        api.getJobs(),
+        api.getQueueSettings().catch(() => null)
+      ]);
       setJobs(data);
+      if (queueData) setQueue(queueData);
     } catch (error) {
       console.error('Không thể tải danh sách tài liệu:', error);
     } finally {
@@ -147,7 +159,9 @@ function App() {
         progress: updatedJobData.progress,
         status: updatedJobData.status,
         is_running: updatedJobData.is_running,
-        has_pdf: updatedJobData.has_pdf
+        has_pdf: updatedJobData.has_pdf,
+        queue_position: updatedJobData.queue_position,
+        eta_seconds: updatedJobData.eta_seconds
       } : j)
     );
     // Refresh chunks dịch định kỳ khi đang dịch để cập nhật nội dung song ngữ
@@ -161,13 +175,65 @@ function App() {
     fetchJobs();
   }, [fetchJobs]);
 
-  // Khi có cuốn đang dịch (kể cả cuốn không mở), tự làm mới thanh bên mỗi 8 giây
-  const anyRunning = jobs.some(j => j.status === 'translating' && j.is_running);
+  // Khi có cuốn đang dịch hoặc đang chờ (kể cả cuốn không mở), tự làm mới thanh bên mỗi 8 giây
+  const anyActive = jobs.some(j => (j.status === 'translating' && j.is_running) || j.status === 'queued');
   useEffect(() => {
-    if (!anyRunning) return undefined;
+    if (!anyActive) return undefined;
     const timer = setInterval(() => fetchJobs(true), 8000);
     return () => clearInterval(timer);
-  }, [anyRunning, fetchJobs]);
+  }, [anyActive, fetchJobs]);
+
+  // Thông báo trên màn hình máy tính khi một cuốn dịch xong hoặc gặp lỗi
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    const next = {};
+    jobs.forEach(j => { next[j.id] = j.status; });
+    if (prev) {
+      jobs.forEach(j => {
+        const before = prev[j.id];
+        if (!before || before === j.status || !['translating', 'queued'].includes(before)) return;
+        if (j.status === 'completed' || j.status === 'failed') {
+          const done = j.status === 'completed';
+          const title = done ? 'Đã dịch xong' : 'Dịch bị lỗi';
+          const body = displayName(j) + (done ? ' — bản PDF đã sẵn sàng.' : ' — mở app để xem lỗi.');
+          showToast(`${title}: ${displayName(j)}`, done ? 'success' : 'error');
+          if ('Notification' in window && Notification.permission === 'granted') {
+            try {
+              const n = new Notification(`NovelTrans · ${title}`, { body, tag: `nt-${j.id}` });
+              n.onclick = () => { window.focus(); n.close(); };
+            } catch (e) {
+              console.warn('Không hiện được thông báo:', e);
+            }
+          }
+        }
+      });
+    }
+    prevStatusRef.current = next;
+  }, [jobs, showToast]);
+
+  const requestNotify = useCallback(async () => {
+    if (!('Notification' in window)) return 'unsupported';
+    if (Notification.permission !== 'default') return Notification.permission;
+    const result = await Notification.requestPermission();
+    setNotifyState(result);
+    return result;
+  }, []);
+
+  const handleEnableNotify = async () => {
+    const result = await requestNotify();
+    if (result === 'granted') showToast('Đã bật thông báo: app sẽ báo khi một cuốn dịch xong.', 'success');
+    else if (result === 'denied') showToast('Trình duyệt đang chặn thông báo cho trang này.', 'error');
+  };
+
+  const handleChangeConcurrency = async (value) => {
+    try {
+      const data = await api.updateQueueSettings(value);
+      setQueue(data);
+      fetchJobs(true);
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
+  };
 
   // Sync cấu hình khi đổi sách active
   useEffect(() => {
@@ -184,6 +250,7 @@ function App() {
     if (jobId === activeJobId) return;
     setActiveJobId(jobId);
     setNewUploadedJob(null);
+    setShowReader(false);
     setSearchQuery('');
     setScanMessage('');
     setChunks([]);
@@ -195,6 +262,7 @@ function App() {
   // Về màn hình thêm sách: xóa dữ liệu của cuốn đang mở để không bị gửi nhầm sang cuốn mới
   const handleAddBookClick = () => {
     stopPolling();
+    setShowReader(false);
     setActiveJobId(null);
     setNewUploadedJob(null);
     setChunks([]);
@@ -237,9 +305,12 @@ function App() {
         glossary: toGlossaryPayload(glossary)
       };
 
+      // Lần đầu bắt đầu dịch: xin quyền thông báo (cần thao tác của người dùng)
+      requestNotify();
+
       const updatedJob = await api.startTranslation(targetId, settings);
-      // Vòng dịch nền khởi động ngay sau khi API trả về
-      setActiveJob({ ...updatedJob, is_running: true });
+      const queued = updatedJob.status === 'queued';
+      setActiveJob({ ...updatedJob, is_running: !queued });
       if (!activeJobId) {
         setActiveJobId(targetId);
         setNewUploadedJob(null);
@@ -248,7 +319,12 @@ function App() {
       }
       startPolling(targetId);
       fetchJobs(true);
-      showToast('Đã bắt đầu dịch. Tiến độ sẽ tự cập nhật.', 'success');
+      showToast(
+        queued
+          ? `Đã thêm vào hàng đợi (vị trí ${updatedJob.queue_position || 1}). Sách sẽ tự dịch khi có chỗ trống.`
+          : 'Đã bắt đầu dịch. Tiến độ sẽ tự cập nhật.',
+        'success'
+      );
     } catch (error) {
       showToast(error.message, 'error');
     }
@@ -262,7 +338,12 @@ function App() {
       setActiveJob(updatedJob);
       stopPolling();
       fetchJobs(true);
-      showToast('Đã gửi lệnh tạm dừng. Phân đoạn đang dịch sẽ hoàn tất rồi mới dừng.', 'info');
+      showToast(
+        activeJob?.status === 'queued'
+          ? 'Đã rút sách khỏi hàng đợi.'
+          : 'Đã gửi lệnh tạm dừng. Phân đoạn đang dịch sẽ hoàn tất rồi mới dừng.',
+        'info'
+      );
     } catch (error) {
       showToast(error.message, 'error');
     }
@@ -403,6 +484,10 @@ function App() {
 
   const activeStatus = getStatusInfo(activeJob);
 
+  // Ước tính thời gian dịch theo tốc độ đo được của provider/model đang chọn (nếu đã có số liệu)
+  const providerSpeed = queue?.provider_speed?.[`${translatorProvider}:${translatorModel}`]?.sec_per_page;
+  const providerLabel = PROVIDER_LABELS[translatorProvider] || translatorProvider;
+
   return (
     <div className="app-container">
       {/* Cột Trái: Sidebar */}
@@ -419,6 +504,10 @@ function App() {
           onDeleteJob={setDeleteTarget}
           loading={loadingJobs}
           onAddBookClick={handleAddBookClick}
+          queue={queue}
+          onChangeConcurrency={handleChangeConcurrency}
+          notifyState={notifyState}
+          onEnableNotify={handleEnableNotify}
         />
       </aside>
 
@@ -457,9 +546,23 @@ function App() {
               </div>
               <div className="stat-card">
                 <span className="stat-label">Ước tính thời gian</span>
-                <span className="stat-value">{formatDuration(newUploadedJob.estimated_time)}</span>
+                <span className="stat-value">
+                  {providerSpeed
+                    ? formatEta(newUploadedJob.total_pages * providerSpeed)
+                    : formatDuration(newUploadedJob.estimated_time)}
+                </span>
+                <span className="stat-sub">
+                  {providerSpeed
+                    ? `Theo tốc độ thực tế của ${providerLabel} (${providerSpeed.toFixed(1)} giây/trang)`
+                    : 'Ước lượng sơ bộ, chưa có số liệu tốc độ của cổng dịch này'}
+                </span>
               </div>
             </div>
+            {queue && queue.running >= queue.max_concurrent && (
+              <div className="alert alert-warning">
+                <span>Đang dịch {queue.running}/{queue.max_concurrent} cuốn. Sách này sẽ vào hàng đợi và tự bắt đầu khi có chỗ trống.</span>
+              </div>
+            )}
 
             <div className="form-group">
               <label className="form-label" htmlFor="setup-provider">Cổng dịch (Provider)</label>
@@ -537,6 +640,11 @@ function App() {
               </div>
 
               <div className="header-actions">
+                {activeJob.progress > 0 && (
+                  <button className="btn btn-secondary" onClick={() => setShowReader(true)}>
+                    <BookOpen size={16} /> Đọc truyện
+                  </button>
+                )}
                 {activeJob.has_pdf && (
                   <a
                     href={api.getPdfDownloadUrl(activeJobId)}
@@ -598,8 +706,17 @@ function App() {
                 <span className="stat-value">{activeJob.current_page} / {activeJob.total_pages}</span>
               </div>
               <div className="stat-card">
-                <span className="stat-label">Tổng số từ</span>
-                <span className="stat-value">{activeJob.total_words.toLocaleString('vi-VN')}</span>
+                <span className="stat-label">Thời gian còn lại</span>
+                <span className="stat-value">
+                  {activeStatus.done ? 'Xong' : formatEta(activeJob.eta_seconds) || '—'}
+                </span>
+                <span className="stat-sub">
+                  {activeStatus.done
+                    ? `${activeJob.total_words.toLocaleString('vi-VN')} từ`
+                    : activeJob.sec_per_page
+                      ? `${activeJob.sec_per_page.toFixed(1)} giây/trang${activeStatus.queued ? ' · khi bắt đầu dịch' : ''}`
+                      : 'Chưa có số liệu tốc độ'}
+                </span>
               </div>
             </div>
 
@@ -683,6 +800,10 @@ function App() {
             </>
           }
         />
+      )}
+
+      {showReader && activeJobId && (
+        <ReaderMode jobId={activeJobId} onClose={() => setShowReader(false)} />
       )}
 
       <Toast toast={toast} onClose={() => setToast(null)} />

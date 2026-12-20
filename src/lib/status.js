@@ -13,6 +13,12 @@ export function getStatusInfo(job) {
       return job.is_running === false
         ? { label: 'Bị gián đoạn', tone: 'orange', interrupted: true }
         : { label: 'Đang dịch', tone: 'cyan', running: true };
+    case 'queued':
+      return {
+        label: job.queue_position ? `Chờ #${job.queue_position}` : 'Trong hàng đợi',
+        tone: 'violet',
+        queued: true
+      };
     case 'paused':
       return { label: 'Tạm dừng', tone: 'yellow' };
     case 'failed':
@@ -37,3 +43,22 @@ export const TONE_LABELS = {
 };
 
 export const displayName = (job) => (job && (job.display_name || job.filename)) || '';
+
+// "~1 giờ 12 phút" / "~8 phút" / "dưới 1 phút"
+export function formatEta(seconds) {
+  if (seconds === null || seconds === undefined) return null;
+  if (seconds < 60) return 'dưới 1 phút';
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `~${mins} phút`;
+  const hrs = Math.floor(mins / 60);
+  const rest = mins % 60;
+  return rest ? `~${hrs} giờ ${rest} phút` : `~${hrs} giờ`;
+}
+
+export const PROVIDER_LABELS = {
+  openrouter: 'OpenRouter',
+  google: 'Google Gemini',
+  alibaba: 'Alibaba',
+  antigravity: 'Antigravity',
+  claude: 'Claude',
+};

@@ -32,6 +32,16 @@ export function TranslationControl({
 
       <ProgressBar progress={activeJob.progress} active={isTranslating} />
 
+      {statusInfo.queued && (
+        <div className="alert alert-info">
+          <AlertCircle size={16} />
+          <span>
+            Sách đang ở vị trí #{activeJob.queue_position || 1} trong hàng đợi và sẽ tự bắt đầu dịch khi có chỗ trống.
+            Bạn vẫn có thể đổi cấu hình, rồi bấm "Lưu cấu hình" để áp dụng.
+          </span>
+        </div>
+      )}
+
       {statusInfo.interrupted && (
         <div className="alert alert-warning">
           <AlertCircle size={16} />
@@ -181,6 +191,15 @@ export function TranslationControl({
           <button className="btn btn-danger" onClick={onPause}>
             <Pause size={16} /> Tạm dừng dịch
           </button>
+        ) : statusInfo.queued ? (
+          <>
+            <button className="btn btn-primary" onClick={onStart}>
+              <Play size={16} /> Lưu cấu hình
+            </button>
+            <button className="btn btn-ghost-danger" onClick={onPause}>
+              <Pause size={16} /> Rời hàng đợi
+            </button>
+          </>
         ) : isCompleted ? (
           <span className="done-note"><CheckCircle2 size={16} /> Đã dịch xong toàn bộ</span>
         ) : (
