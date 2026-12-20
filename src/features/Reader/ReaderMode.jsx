@@ -1,7 +1,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { X, List, Minus, Plus, RefreshCw, BookOpen } from 'lucide-react';
+import { X, List, Minus, Plus, RefreshCw, BookOpen, Headphones, Play, Pause, SkipBack, SkipForward, Square, Moon } from 'lucide-react';
 import { api } from '../../lib/api';
 import { renderInline } from '../../lib/markup';
+import { useNarrator } from './useNarrator';
+import { NarratorPanel } from './NarratorPanel';
 
 const FONT_KEY = 'nt-reader-font';
 const posKey = (jobId) => `nt-reader-pos-${jobId}`;
@@ -24,6 +26,7 @@ export function ReaderMode({ jobId, onClose }) {
   const restoredRef = useRef(false);
   const saveTimer = useRef(null);
   const anchorRef = useRef(null);  // đoạn cần giữ nguyên trên màn hình khi đổi cỡ chữ
+  const [showNarrator, setShowNarrator] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -39,7 +42,9 @@ export function ReaderMode({ jobId, onClose }) {
   useEffect(() => { localStorage.setItem(FONT_KEY, String(fontSize)); }, [fontSize]);
 
 
-  const blocks = data?.blocks || [];
+  const blocks = useMemo(() => data?.blocks || [], [data]);
+  const narrator = useNarrator({ blocks, jobId, title: data?.title });
+  const narratorActive = narrator.status !== 'idle';
   const chapters = useMemo(
     () => blocks.map((b, i) => ({ ...b, index: i })).filter(b => b.type === 'h'),
     [blocks]
@@ -85,10 +90,38 @@ export function ReaderMode({ jobId, onClose }) {
     }
   }, [fontSize]);
 
+  // Tô sáng đoạn đang đọc (đổi class trực tiếp để không phải vẽ lại cả nghìn đoạn) và tự cuộn theo
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    box.querySelectorAll('.is-reading').forEach(n => n.classList.remove('is-reading'));
+    if (narrator.index === null || !narratorActive) return;
+    const node = box.querySelector(`[data-bi="${narrator.index}"]`);
+    if (!node) return;
+    node.classList.add('is-reading');
+    if (narrator.settings.autoScroll) {
+      const r = node.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      if (r.top < b.top + 40 || r.bottom > b.bottom - 120) node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [narrator.index, narratorActive, narrator.settings.autoScroll]);
+
+  // Bấm vào một đoạn khi bảng giọng đọc đang mở (hoặc đang nghe) để đọc từ đoạn đó
+  const onArticleClick = (e) => {
+    if (!showNarrator && !narratorActive) return;
+    if (window.getSelection && String(window.getSelection()).length > 0) return;
+    const node = e.target.closest('[data-bi]');
+    if (node) narrator.playFrom(parseInt(node.dataset.bi, 10));
+  };
+
   // Esc để đóng, phím [ ] để đổi cỡ chữ
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') { showToc ? setShowToc(false) : onClose(); }
+      if (e.key === 'Escape') {
+        if (showToc) setShowToc(false);
+        else if (showNarrator) setShowNarrator(false);
+        else onClose();
+      }
       if (e.key === '[') changeFont(-1);
       if (e.key === ']') changeFont(1);
     };
@@ -111,6 +144,23 @@ export function ReaderMode({ jobId, onClose }) {
     if (saveTimer.current) clearTimeout(saveTimer.current);
   }, []);
 
+  // Nội dung sách chỉ vẽ lại khi dữ liệu đổi (không vẽ lại mỗi lần chuyển đoạn đọc)
+  const articleBody = useMemo(() => blocks.map((b, i) => {
+    if (b.type === 'h') {
+      return (
+        <h2 key={i} data-bi={i} className="reader-chapter">
+          {b.text.split('\n').map((line, j) => <span key={j}>{renderInline(line, `${i}-${j}`)}</span>)}
+        </h2>
+      );
+    }
+    if (b.type === 'sec') return <div key={i} data-bi={i} className="reader-sec">{b.text}</div>;
+    if (b.type === 'brk') return <div key={i} data-bi={i} className="reader-brk">✦ ✦ ✦</div>;
+    if (b.type === 'toc') return <div key={i} data-bi={i} className="reader-toc-line">{renderInline(b.text, i)}</div>;
+    return <p key={i} data-bi={i}>{renderInline(b.text, i)}</p>;
+  }), [blocks]);
+
+  const sleepLeft = narrator.sleepEndsAt ? Math.max(0, Math.round((narrator.sleepEndsAt - Date.now()) / 60000)) : 0;
+
   return (
     <div className="reader-mode" role="dialog" aria-modal="true" aria-label="Chế độ đọc truyện">
       <header className="reader-bar">
@@ -122,6 +172,13 @@ export function ReaderMode({ jobId, onClose }) {
           <span>{data?.title || 'Đang tải...'}</span>
         </div>
         <div className="reader-controls">
+          <button
+            className={`reader-icon-btn ${showNarrator || narratorActive ? 'is-on' : ''}`}
+            onClick={() => setShowNarrator(v => !v)}
+            aria-label="Giọng đọc truyện" title="Nghe truyện" disabled={!blocks.length}
+          >
+            <Headphones size={17} />
+          </button>
           <span className="reader-pct">{readPct}%</span>
           <button className="reader-icon-btn" onClick={() => changeFont(-1)} disabled={fontSize <= FONT_MIN} aria-label="Giảm cỡ chữ" title="Giảm cỡ chữ ([)">
             <Minus size={16} />
@@ -149,6 +206,14 @@ export function ReaderMode({ jobId, onClose }) {
           </nav>
         )}
 
+        {showNarrator && (
+          <NarratorPanel
+            narrator={narrator}
+            onClose={() => setShowNarrator(false)}
+            onReadFromView={() => narrator.playFrom(firstVisibleIndex())}
+          />
+        )}
+
         <div className="reader-scroll" ref={scrollRef} onScroll={onScroll}>
           {error ? (
             <div className="reader-empty">
@@ -160,31 +225,47 @@ export function ReaderMode({ jobId, onClose }) {
           ) : !blocks.length ? (
             <div className="reader-empty">Chưa có phần nào được dịch xong để đọc.</div>
           ) : (
-            <article className="reader-article" style={{ fontSize: `${fontSize}px` }}>
+            <article
+              className={`reader-article ${showNarrator || narratorActive ? 'is-narrating' : ''}`}
+              style={{ fontSize: `${fontSize}px` }}
+              onClick={onArticleClick}
+            >
               <h1 className="reader-book-title">{data.title}</h1>
               {data.translated_chunks < data.total_chunks && (
                 <p className="reader-note">
                   Đang đọc bản dịch dở dang: {data.translated_chunks}/{data.total_chunks} phân đoạn đã dịch xong.
                 </p>
               )}
-              {blocks.map((b, i) => {
-                if (b.type === 'h') {
-                  return (
-                    <h2 key={i} data-bi={i} className="reader-chapter">
-                      {b.text.split('\n').map((line, j) => <span key={j}>{renderInline(line, `${i}-${j}`)}</span>)}
-                    </h2>
-                  );
-                }
-                if (b.type === 'sec') return <div key={i} data-bi={i} className="reader-sec">{b.text}</div>;
-                if (b.type === 'brk') return <div key={i} data-bi={i} className="reader-brk">✦ ✦ ✦</div>;
-                if (b.type === 'toc') return <div key={i} data-bi={i} className="reader-toc-line">{renderInline(b.text, i)}</div>;
-                return <p key={i} data-bi={i}>{renderInline(b.text, i)}</p>;
-              })}
+              {articleBody}
               <div className="reader-end">— Hết phần đã dịch —</div>
             </article>
           )}
         </div>
       </div>
+
+      {narratorActive && (
+        <div className="narrator-bar" role="region" aria-label="Điều khiển giọng đọc">
+          <div className="narrator-bar-info">
+            <span className="narrator-bar-status">
+              {narrator.status === 'loading' ? <><RefreshCw className="animate-spin" size={13} /> Đang tạo giọng...</>
+                : narrator.status === 'paused' ? 'Đã tạm dừng' : 'Đang đọc'}
+            </span>
+            <span className="narrator-bar-where">
+              {narrator.chapterOf(narrator.index ?? 0) || data?.title} · đoạn {narrator.readablePosition}/{narrator.readableCount}
+              {narrator.sleepEndsAt ? <> · <Moon size={12} /> tắt sau ~{sleepLeft} phút</> : null}
+            </span>
+          </div>
+          <div className="narrator-bar-controls">
+            <button className="reader-icon-btn" onClick={narrator.prev} aria-label="Đoạn trước" title="Đoạn trước"><SkipBack size={16} /></button>
+            {narrator.status === 'paused'
+              ? <button className="narrator-play" onClick={narrator.resume} aria-label="Đọc tiếp"><Play size={18} /></button>
+              : <button className="narrator-play" onClick={narrator.pause} aria-label="Tạm dừng"><Pause size={18} /></button>}
+            <button className="reader-icon-btn" onClick={narrator.next} aria-label="Đoạn sau" title="Đoạn sau"><SkipForward size={16} /></button>
+            <button className="reader-icon-btn" onClick={narrator.stop} aria-label="Dừng đọc" title="Dừng đọc"><Square size={15} /></button>
+          </div>
+          {narrator.error && <div className="narrator-bar-error">{narrator.error}</div>}
+        </div>
+      )}
     </div>
   );
 }

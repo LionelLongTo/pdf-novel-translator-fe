@@ -174,6 +174,32 @@ export const api = {
   },
 
   /**
+   * Giọng đọc truyện: danh sách engine/giọng (VieNeu chạy trên máy) và gợi ý giọng cho truyện kinh dị
+   */
+  async getTtsEngines() {
+    const res = await fetch(`${API_BASE_URL}/tts/engines`);
+    if (!res.ok) throw new Error('Không tải được danh sách giọng đọc.');
+    return res.json();
+  },
+
+  /**
+   * Đọc một đoạn văn, trả về URL âm thanh (blob) để phát; signal để hủy khi người dùng chuyển đoạn
+   */
+  async speak({ engine, voice, text }, signal) {
+    const res = await fetch(`${API_BASE_URL}/tts/speak`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ engine, voice, text }),
+      signal,
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Không tạo được giọng đọc.');
+    }
+    return URL.createObjectURL(await res.blob());
+  },
+
+  /**
    * Xóa hẳn một cuốn sách (bản dịch, bảng từ vựng, file PDF gốc và file kết quả)
    */
   async deleteJob(jobId) {
