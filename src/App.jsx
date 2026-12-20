@@ -458,6 +458,7 @@ function App() {
                 <option value="detective">Ly kỳ, trinh thám (Detective)</option>
                 <option value="modern">Hiện đại, đời thường (Modern)</option>
                 <option value="classic">Cổ điển, trang trọng (Classic)</option>
+                <option value="horror">Kinh dị, giật gân (Horror - Stephen King, Jeremy Bates)</option>
               </select>
             </div>
 
@@ -504,7 +505,8 @@ function App() {
                   <span className={`tone-badge ${activeJob.tone_style}`}>
                     {activeJob.tone_style === 'literary' ? 'Văn học' :
                      activeJob.tone_style === 'detective' ? 'Trinh thám' :
-                     activeJob.tone_style === 'modern' ? 'Hiện đại' : 'Cổ điển'}
+                     activeJob.tone_style === 'modern' ? 'Hiện đại' :
+                     activeJob.tone_style === 'horror' ? 'Kinh dị' : 'Cổ điển'}
                   </span>
                 </div>
               </div>

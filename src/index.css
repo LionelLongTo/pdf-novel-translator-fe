@@ -368,6 +368,7 @@ body {
 .tone-badge.detective { background: #fae8ff; color: #a21caf; border: 1px solid #f0abfc; }
 .tone-badge.modern { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
 .tone-badge.classic { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+.tone-badge.horror { background: #e5e7eb; color: #7f1d1d; border: 1px solid #9ca3af; }
 
 /* Grid Dashboard of Widgets */
 .dashboard-grid {

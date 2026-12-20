@@ -149,6 +149,7 @@ export function TranslationControl({
             <option value="detective">Ly kỳ, trinh thám (Detective)</option>
             <option value="modern">Hiện đại, đời thường (Modern)</option>
             <option value="classic">Cổ điển, trang trọng (Classic)</option>
+            <option value="horror">Kinh dị, giật gân (Horror - Stephen King, Jeremy Bates)</option>
           </select>
         </div>
 
