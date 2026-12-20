@@ -146,7 +146,19 @@ export const api = {
   },
 
   /**
-   * Trả về đường dẫn tải PDF
+   * Xóa hẳn một cuốn sách (bản dịch, bảng từ vựng, file PDF gốc và file kết quả)
+   */
+  async deleteJob(jobId) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Không thể xóa tài liệu.');
+    }
+    return res.json();
+  },
+
+  /**
+   * Trả về đường dẫn tải PDF (force = true: tạo lại PDF với định dạng mới nhất rồi tải)
    */
   getPdfDownloadUrl(jobId, force = false) {
     return `${API_BASE_URL}/translate/${jobId}/download/pdf${force ? '?force=true' : ''}`;

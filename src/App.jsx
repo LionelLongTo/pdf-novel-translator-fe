@@ -1,21 +1,31 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  FileText, 
-  Download, 
-  Play, 
-  RefreshCw, 
-  Sparkles, 
-  Sliders 
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  Download,
+  Play,
+  RefreshCw,
+  Sparkles,
+  FileDown,
+  Trash2,
+  Wand2
 } from 'lucide-react';
 import { api } from './lib/api';
+import { getStatusInfo, displayName, TONE_LABELS } from './lib/status';
 import { useJobStatus } from './hooks/useJobStatus';
 import { DragDropUpload } from './components/DragDropUpload';
 import { EmptyState } from './components/EmptyState';
 import { ResetModal } from './components/ResetModal';
+import { ConfirmModal } from './components/ConfirmModal';
+import { Toast } from './components/Toast';
 import { BookList } from './features/Dashboard/BookList';
 import { TranslationControl } from './features/Translation/TranslationControl';
 import { GlossaryEditor } from './features/Glossary/GlossaryEditor';
 import { BilingualReader } from './features/Reader/BilingualReader';
+
+const toGlossaryPayload = (items) => items.map(item => ({
+  term_en: item.term_en,
+  term_vi: item.term_vi,
+  description: item.description || ''
+}));
 
 function App() {
   // State quản lý danh sách sách
@@ -23,7 +33,7 @@ function App() {
   const [activeJobId, setActiveJobId] = useState(null);
   const [chunks, setChunks] = useState([]);
   const [glossary, setGlossary] = useState([]);
-  
+
   // State UI
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [loadingChunks, setLoadingChunks] = useState(false);
@@ -34,29 +44,39 @@ function App() {
   const [scanLoading, setScanLoading] = useState(false);
   const [savingGlossary, setSavingGlossary] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
-  
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+
   // State Upload
   const [newUploadedJob, setNewUploadedJob] = useState(null);
-  
+
   // State Form Cấu hình dịch
   const [toneStyle, setToneStyle] = useState('literary');
   const [customInstructions, setCustomInstructions] = useState('');
-  
+
   // State Glossary Editor
   const [newTermEn, setNewTermEn] = useState('');
   const [newTermVi, setNewTermVi] = useState('');
   const [newTermDesc, setNewTermDesc] = useState('');
-  
+
   // State Reset khoảng trang
   const [resetStartPage, setResetStartPage] = useState('');
   const [resetEndPage, setResetEndPage] = useState('');
-  
+
   // State Search Preview
   const [searchQuery, setSearchQuery] = useState('');
-  
+
   // State Cổng dịch (Provider)
   const [translatorProvider, setTranslatorProvider] = useState('openrouter');
   const [translatorModel, setTranslatorModel] = useState('deepseek-v4-pro');
+
+  const showToast = useCallback((message, type = 'info') => {
+    setToast({ message, type });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), type === 'error' ? 7000 : 4000);
+  }, []);
 
   // Đổi provider kèm đổi model cho khớp: Antigravity dùng model Gemini (gemini-...), Claude dùng sonnet/opus/haiku,
   // các provider khác dùng model mặc định cũ
@@ -74,20 +94,60 @@ function App() {
     }
   };
 
+  // Fetch danh sách jobs (silent = không hiện "Đang tải" khi tự làm mới định kỳ)
+  const fetchJobs = useCallback(async (silent = false) => {
+    if (!silent) setLoadingJobs(true);
+    try {
+      const data = await api.getJobs();
+      setJobs(data);
+    } catch (error) {
+      console.error('Không thể tải danh sách tài liệu:', error);
+    } finally {
+      if (!silent) setLoadingJobs(false);
+    }
+  }, []);
+
+  // Fetch chunks song ngữ
+  const fetchChunks = useCallback(async (jobId, showLoader = true) => {
+    if (showLoader) setLoadingChunks(true);
+    try {
+      const data = await api.getChunks(jobId);
+      setChunks(data);
+    } catch (error) {
+      console.error('Lỗi khi tải các phân đoạn dịch:', error);
+    } finally {
+      if (showLoader) setLoadingChunks(false);
+    }
+  }, []);
+
+  // Fetch glossary của job
+  const fetchGlossary = useCallback(async (jobId) => {
+    setLoadingGlossary(true);
+    try {
+      const data = await api.getGlossary(jobId);
+      setGlossary(data);
+    } catch (error) {
+      console.error('Lỗi khi tải bảng từ vựng:', error);
+    } finally {
+      setLoadingGlossary(false);
+    }
+  }, []);
 
   // Tận dụng custom hook để quản lý trạng thái Job & Polling tiến độ
-  const { 
-    activeJob, 
-    setActiveJob, 
-    startPolling, 
-    stopPolling 
+  const {
+    activeJob,
+    setActiveJob,
+    startPolling,
+    stopPolling
   } = useJobStatus(activeJobId, (updatedJobData) => {
     // Callback cập nhật danh sách sách bên sidebar
-    setJobs(prevJobs => 
-      prevJobs.map(j => j.id === updatedJobData.id ? { 
-        ...j, 
-        progress: updatedJobData.progress, 
-        status: updatedJobData.status 
+    setJobs(prevJobs =>
+      prevJobs.map(j => j.id === updatedJobData.id ? {
+        ...j,
+        progress: updatedJobData.progress,
+        status: updatedJobData.status,
+        is_running: updatedJobData.is_running,
+        has_pdf: updatedJobData.has_pdf
       } : j)
     );
     // Refresh chunks dịch định kỳ khi đang dịch để cập nhật nội dung song ngữ
@@ -99,7 +159,15 @@ function App() {
   // Load danh sách sách khi khởi chạy
   useEffect(() => {
     fetchJobs();
-  }, []);
+  }, [fetchJobs]);
+
+  // Khi có cuốn đang dịch (kể cả cuốn không mở), tự làm mới thanh bên mỗi 8 giây
+  const anyRunning = jobs.some(j => j.status === 'translating' && j.is_running);
+  useEffect(() => {
+    if (!anyRunning) return undefined;
+    const timer = setInterval(() => fetchJobs(true), 8000);
+    return () => clearInterval(timer);
+  }, [anyRunning, fetchJobs]);
 
   // Sync cấu hình khi đổi sách active
   useEffect(() => {
@@ -109,78 +177,53 @@ function App() {
       setTranslatorProvider(activeJob.translator_provider || 'openrouter');
       setTranslatorModel(activeJob.translator_model || 'deepseek-v4-pro');
     }
-  }, [activeJob]);
-
-
-  // Fetch danh sách jobs
-  const fetchJobs = async () => {
-    setLoadingJobs(true);
-    try {
-      const data = await api.getJobs();
-      setJobs(data);
-    } catch (error) {
-      console.error('Không thể tải danh sách tài liệu:', error);
-    } finally {
-      setLoadingJobs(false);
-    }
-  };
+  }, [activeJob?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Chọn sách tích cực
-  const handleSelectJob = async (jobId) => {
+  const handleSelectJob = (jobId) => {
+    if (jobId === activeJobId) return;
     setActiveJobId(jobId);
     setNewUploadedJob(null);
-    
-    // Fetch thông tin bổ trợ
+    setSearchQuery('');
+    setScanMessage('');
+    setChunks([]);
+    setGlossary([]);
     fetchGlossary(jobId);
     fetchChunks(jobId);
   };
 
-  // Fetch glossary của job
-  const fetchGlossary = async (jobId) => {
-    setLoadingGlossary(true);
-    try {
-      const data = await api.getGlossary(jobId);
-      setGlossary(data);
-    } catch (error) {
-      console.error('Lỗi khi tải bảng từ vựng:', error);
-    } finally {
-      setLoadingGlossary(false);
-    }
+  // Về màn hình thêm sách: xóa dữ liệu của cuốn đang mở để không bị gửi nhầm sang cuốn mới
+  const handleAddBookClick = () => {
+    stopPolling();
+    setActiveJobId(null);
+    setNewUploadedJob(null);
+    setChunks([]);
+    setGlossary([]);
+    setScanMessage('');
+    setUploadError(null);
+    setToneStyle('literary');
+    setCustomInstructions('');
   };
 
-  // Fetch chunks song ngữ
-  const fetchChunks = async (jobId, showLoader = true) => {
-    if (showLoader) setLoadingChunks(true);
-    try {
-      const data = await api.getChunks(jobId);
-      setChunks(data);
-    } catch (error) {
-      console.error('Lỗi khi tải các phân đoạn dịch:', error);
-    } finally {
-      if (showLoader) setLoadingChunks(false);
-    }
-  };
-
-  // Callback khi bắt đầu upload file
   const handleUploadStart = () => {
     setUploading(true);
     setUploadError(null);
   };
 
-  // Callback khi upload file thành công
   const handleUploadSuccess = (result) => {
+    setGlossary([]);
+    setChunks([]);
     setNewUploadedJob(result);
     setUploading(false);
-    fetchJobs(); // Làm mới danh sách sidebar
+    fetchJobs(true);
   };
 
-  // Callback khi upload bị lỗi
   const handleUploadError = (errorMsg) => {
     setUploadError(errorMsg);
     setUploading(false);
   };
 
-  // Bắt đầu dịch thuật
+  // Bắt đầu / tiếp tục dịch thuật
   const handleStartTranslate = async () => {
     const targetId = activeJobId || (newUploadedJob && newUploadedJob.job_id);
     if (!targetId) return;
@@ -191,23 +234,23 @@ function App() {
         custom_instructions: customInstructions,
         translator_provider: translatorProvider,
         translator_model: translatorModel,
-        glossary: glossary.map(item => ({
-          term_en: item.term_en,
-          term_vi: item.term_vi,
-          description: item.description || ''
-        }))
+        glossary: toGlossaryPayload(glossary)
       };
 
-
       const updatedJob = await api.startTranslation(targetId, settings);
-      setActiveJob(updatedJob);
+      // Vòng dịch nền khởi động ngay sau khi API trả về
+      setActiveJob({ ...updatedJob, is_running: true });
       if (!activeJobId) {
         setActiveJobId(targetId);
+        setNewUploadedJob(null);
+        fetchGlossary(targetId);
+        fetchChunks(targetId);
       }
       startPolling(targetId);
-      fetchJobs();
+      fetchJobs(true);
+      showToast('Đã bắt đầu dịch. Tiến độ sẽ tự cập nhật.', 'success');
     } catch (error) {
-      alert(error.message);
+      showToast(error.message, 'error');
     }
   };
 
@@ -218,9 +261,10 @@ function App() {
       const updatedJob = await api.pauseTranslation(activeJobId);
       setActiveJob(updatedJob);
       stopPolling();
-      fetchJobs();
+      fetchJobs(true);
+      showToast('Đã gửi lệnh tạm dừng. Phân đoạn đang dịch sẽ hoàn tất rồi mới dừng.', 'info');
     } catch (error) {
-      alert(error.message);
+      showToast(error.message, 'error');
     }
   };
 
@@ -230,39 +274,26 @@ function App() {
     setScanLoading(true);
     setScanMessage('Đang lưu cấu hình dịch và chuẩn bị quét...');
     try {
-      // 1. Lưu cấu hình hiện tại (Cổng dịch, văn phong, xưng hô, glossary hiện tại) lên DB trước
-      const currentSettings = {
+      await api.saveSettings(activeJobId, {
         tone_style: toneStyle,
         custom_instructions: customInstructions,
         translator_provider: translatorProvider,
         translator_model: translatorModel,
-        glossary: glossary.map(item => ({
-          term_en: item.term_en,
-          term_vi: item.term_vi,
-          description: item.description || ''
-        }))
-      };
-      await api.saveSettings(activeJobId, currentSettings);
+        glossary: toGlossaryPayload(glossary)
+      });
 
-      // 2. Tiến hành quét glossary tự động
       setScanMessage('Đang phân tích 10 trang đầu của sách để nhận diện nhân vật & xưng hô...');
       const scanRes = await api.scanGlossary(activeJobId);
-      
+
       const currentTerms = glossary.map(i => i.term_en.toLowerCase());
       const filteredSuggestions = scanRes.suggestions.filter(
         sug => !currentTerms.includes(sug.term_en.toLowerCase())
       );
-      
+
       const newGlossaryList = [...glossary, ...filteredSuggestions];
       setGlossary(newGlossaryList);
       setScanMessage(`Quét thành công! Tìm thấy thêm ${filteredSuggestions.length} gợi ý từ vựng mới.`);
-      
-      // Tự động lưu glossary đề xuất
-      await api.saveGlossary(activeJobId, newGlossaryList.map(item => ({
-        term_en: item.term_en,
-        term_vi: item.term_vi,
-        description: item.description || ''
-      })));
+      await api.saveGlossary(activeJobId, toGlossaryPayload(newGlossaryList));
     } catch (error) {
       setScanMessage('Lỗi quét đề xuất từ vựng: ' + error.message);
     } finally {
@@ -273,28 +304,23 @@ function App() {
   // Thêm từ vựng thủ công
   const handleAddGlossaryItem = () => {
     if (!newTermEn.trim() || !newTermVi.trim()) {
-      alert('Vui lòng điền tên tiếng Anh và bản dịch tiếng Việt.');
+      showToast('Vui lòng điền tên tiếng Anh và bản dịch tiếng Việt.', 'error');
       return;
     }
-
-    const newItem = {
+    setGlossary([...glossary, {
       id: Date.now(),
       term_en: newTermEn.trim(),
       term_vi: newTermVi.trim(),
       description: newTermDesc.trim(),
       is_auto_suggested: false
-    };
-
-    setGlossary([...glossary, newItem]);
+    }]);
     setNewTermEn('');
     setNewTermVi('');
     setNewTermDesc('');
   };
 
-  // Xóa từ vựng khỏi danh sách
   const handleRemoveGlossaryItem = (indexToRemove) => {
-    const updated = glossary.filter((_, idx) => idx !== indexToRemove);
-    setGlossary(updated);
+    setGlossary(glossary.filter((_, idx) => idx !== indexToRemove));
   };
 
   // Lưu glossary lên DB
@@ -302,18 +328,11 @@ function App() {
     if (!activeJobId) return;
     setSavingGlossary(true);
     try {
-      const savedItems = await api.saveGlossary(
-        activeJobId,
-        glossary.map(item => ({
-          term_en: item.term_en,
-          term_vi: item.term_vi,
-          description: item.description || ''
-        }))
-      );
+      const savedItems = await api.saveGlossary(activeJobId, toGlossaryPayload(glossary));
       setGlossary(savedItems);
-      alert('Lưu bảng từ vựng thành công!');
+      showToast('Đã lưu bảng từ vựng.', 'success');
     } catch (error) {
-      alert(error.message);
+      showToast(error.message, 'error');
     } finally {
       setSavingGlossary(false);
     }
@@ -322,15 +341,14 @@ function App() {
   // Đặt lại tiến trình dịch (Reset)
   const handleResetTranslation = async (resetRange = false) => {
     if (!activeJobId) return;
-    
+
     let start = null;
     let end = null;
-
     if (resetRange) {
-      start = parseInt(resetStartPage);
-      end = parseInt(resetEndPage);
+      start = parseInt(resetStartPage, 10);
+      end = parseInt(resetEndPage, 10);
       if (isNaN(start) || isNaN(end) || start < 1 || end < start) {
-        alert('Khoảng trang không hợp lệ. Vui lòng kiểm tra lại.');
+        showToast('Khoảng trang không hợp lệ. Vui lòng kiểm tra lại.', 'error');
         return;
       }
     }
@@ -343,58 +361,79 @@ function App() {
       setShowResetModal(false);
       setResetStartPage('');
       setResetEndPage('');
-      fetchJobs();
-      alert(resetRange ? `Đã reset khoảng trang ${start} - ${end} thành công.` : 'Đã đặt lại toàn bộ tiến trình dịch.');
+      fetchJobs(true);
+      showToast(resetRange ? `Đã reset trang ${start} - ${end}.` : 'Đã đặt lại toàn bộ tiến trình dịch.', 'success');
     } catch (error) {
-      alert(error.message);
+      showToast(error.message, 'error');
+    }
+  };
+
+  // Xóa sách
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.deleteJob(deleteTarget.id);
+      if (deleteTarget.id === activeJobId) {
+        stopPolling();
+        setActiveJobId(null);
+        setChunks([]);
+        setGlossary([]);
+      }
+      setJobs(prev => prev.filter(j => j.id !== deleteTarget.id));
+      showToast(`Đã xóa "${displayName(deleteTarget)}".`, 'success');
+      setDeleteTarget(null);
+      fetchJobs(true);
+    } catch (error) {
+      showToast(error.message, 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
   // Helper format thời gian ước lượng
   const formatDuration = (seconds) => {
-    if (seconds <= 0) return '0s';
+    if (!seconds || seconds <= 0) return '0s';
     const hrs = Math.floor(seconds / 3600);
     const mins = Math.floor((seconds % 3600) / 60);
     const secs = seconds % 60;
-    
-    if (hrs > 0) {
-      return `${hrs}h ${mins}m`;
-    }
+    if (hrs > 0) return `${hrs}h ${mins}m`;
     return `${mins}m ${secs}s`;
   };
 
+  const activeStatus = getStatusInfo(activeJob);
+
   return (
     <div className="app-container">
-      {/* Background decoration elements */}
-      <div className="background-decorations">
+      {/* Nền thập niên 80: mặt trời sọc + lưới neon */}
+      <div className="background-decorations" aria-hidden="true">
         <div className="sunset-sun"></div>
-        <div className="palm-decor-right"></div>
+        <div className="grid-floor"></div>
       </div>
 
       {/* Cột Trái: Sidebar */}
       <aside className="sidebar">
-        <BookList 
+        <div className="brand">
+          <div className="brand-title">NOVEL<span>TRANS</span></div>
+          <div className="brand-sub">Dịch tiểu thuyết bằng AI · '84</div>
+        </div>
+        <BookList
           jobs={jobs}
           activeJobId={activeJobId}
           onSelectJob={handleSelectJob}
+          onDeleteJob={setDeleteTarget}
           loading={loadingJobs}
-          onAddBookClick={() => {
-            setActiveJobId(null);
-            setNewUploadedJob(null);
-            stopPolling();
-          }}
+          onAddBookClick={handleAddBookClick}
         />
-        {/* Decorative Palm leaf bottom left sidebar */}
-        <div className="palm-decor-left"></div>
       </aside>
 
       {/* Cột Phải: Main Content Workspace */}
       <main className="main-content">
-        
+
         {/* Trường hợp 1: Chưa chọn sách và chưa upload gì mới -> Drag & Drop */}
         {!activeJobId && !newUploadedJob && (
           <EmptyState>
-            <DragDropUpload 
+            <DragDropUpload
               onUploadStart={handleUploadStart}
               onUploadSuccess={handleUploadSuccess}
               onUploadError={handleUploadError}
@@ -404,36 +443,33 @@ function App() {
           </EmptyState>
         )}
 
-        {/* Trường hợp 2: Vừa upload sách mới xong -> Cấu hình xưng hô ban đầu */}
+        {/* Trường hợp 2: Vừa upload sách mới xong -> Cấu hình ban đầu */}
         {!activeJobId && newUploadedJob && (
-          <div className="glass-card" style={{ maxWidth: '700px', margin: '40px auto' }}>
+          <div className="glass-card setup-card">
             <div className="card-title-bar">
-              <h2 className="card-title"><Sparkles size={24} /> Khởi tạo bản dịch mới</h2>
+              <h2 className="card-title"><Sparkles size={22} /> Khởi tạo bản dịch mới</h2>
             </div>
-            
-            <div style={{ marginBottom: '20px' }}>
-              <p style={{ fontWeight: 'bold', fontSize: '1.1rem', marginBottom: '8px' }}>
-                📖 Tên file: {newUploadedJob.filename}
-              </p>
-              <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: '16px' }}>
-                <div className="stat-card">
-                  <span className="stat-label">Tổng số trang</span>
-                  <span className="stat-value">{newUploadedJob.total_pages}</span>
-                </div>
-                <div className="stat-card">
-                  <span className="stat-label">Ước lượng chi phí</span>
-                  <span className="stat-value">${newUploadedJob.estimated_cost.toFixed(2)}</span>
-                </div>
-                <div className="stat-card">
-                  <span className="stat-label">Ước tính thời gian</span>
-                  <span className="stat-value">{formatDuration(newUploadedJob.estimated_time)}</span>
-                </div>
+
+            <p className="setup-filename" title={newUploadedJob.filename}>{newUploadedJob.filename}</p>
+            <div className="stats-grid stats-grid-3">
+              <div className="stat-card">
+                <span className="stat-label">Tổng số trang</span>
+                <span className="stat-value">{newUploadedJob.total_pages}</span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-label">Ước lượng chi phí</span>
+                <span className="stat-value">${newUploadedJob.estimated_cost.toFixed(2)}</span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-label">Ước tính thời gian</span>
+                <span className="stat-value">{formatDuration(newUploadedJob.estimated_time)}</span>
               </div>
             </div>
 
             <div className="form-group">
-              <label className="form-label">Cổng dịch (Provider)</label>
-              <select 
+              <label className="form-label" htmlFor="setup-provider">Cổng dịch (Provider)</label>
+              <select
+                id="setup-provider"
                 className="form-select"
                 value={translatorProvider}
                 onChange={(e) => handleProviderChange(e.target.value)}
@@ -447,13 +483,13 @@ function App() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Phong cách / Văn văn phong dịch</label>
-              <select 
+              <label className="form-label" htmlFor="setup-tone">Phong cách / Văn phong dịch</label>
+              <select
+                id="setup-tone"
                 className="form-select"
                 value={toneStyle}
                 onChange={(e) => setToneStyle(e.target.value)}
               >
-
                 <option value="literary">Văn học mềm mại (Literary)</option>
                 <option value="detective">Ly kỳ, trinh thám (Detective)</option>
                 <option value="modern">Hiện đại, đời thường (Modern)</option>
@@ -463,8 +499,9 @@ function App() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Lưu ý xưng hô & Hướng dẫn dịch thuật bổ sung</label>
-              <textarea 
+              <label className="form-label" htmlFor="setup-notes">Lưu ý xưng hô & Hướng dẫn dịch thuật bổ sung</label>
+              <textarea
+                id="setup-notes"
                 className="form-textarea"
                 rows="4"
                 placeholder="Ví dụ: Nhân vật chính nam tên Arthur gọi Lily là 'em' xưng 'tôi'. Cách hành văn mượt mà tự nhiên, không bị Convert..."
@@ -473,17 +510,11 @@ function App() {
               />
             </div>
 
-            <div className="action-buttons" style={{ marginTop: '24px' }}>
-              <button 
-                className="btn btn-primary"
-                onClick={handleStartTranslate}
-              >
-                <Play size={18} /> Bắt đầu tiến trình dịch ngay
+            <div className="action-buttons">
+              <button className="btn btn-primary" onClick={handleStartTranslate}>
+                <Play size={16} /> Bắt đầu dịch ngay
               </button>
-              <button 
-                className="btn btn-secondary"
-                onClick={() => setNewUploadedJob(null)}
-              >
+              <button className="btn btn-secondary" onClick={handleAddBookClick}>
                 Hủy bỏ
               </button>
             </div>
@@ -491,52 +522,69 @@ function App() {
         )}
 
         {/* Trường hợp 3: Đã chọn sách -> Dashboard chính */}
+        {activeJobId && !activeJob && (
+          <div className="loading-panel"><RefreshCw className="animate-spin" size={22} /> Đang tải thông tin sách...</div>
+        )}
+
         {activeJobId && activeJob && (
           <>
             {/* Header trên */}
             <div className="top-header">
               <div className="header-title-section">
-                <h1 className="header-title">
-                  <FileText size={32} style={{ color: 'var(--color-accent-pink)' }} />
-                  {activeJob.filename}
-                </h1>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '6px' }}>
-                  <span className="header-subtitle">Mã tài liệu: {activeJob.id}</span>
+                <h1 className="header-title" title={activeJob.filename}>{displayName(activeJob)}</h1>
+                <div className="header-meta">
+                  <span className={`status-chip tone-${activeStatus.tone}`}>{activeStatus.label}</span>
                   <span className={`tone-badge ${activeJob.tone_style}`}>
-                    {activeJob.tone_style === 'literary' ? 'Văn học' :
-                     activeJob.tone_style === 'detective' ? 'Trinh thám' :
-                     activeJob.tone_style === 'modern' ? 'Hiện đại' :
-                     activeJob.tone_style === 'horror' ? 'Kinh dị' : 'Cổ điển'}
+                    {TONE_LABELS[activeJob.tone_style] || activeJob.tone_style}
                   </span>
+                  <span className="header-subtitle">#{activeJob.id.slice(0, 8)}</span>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '10px' }}>
-                {activeJob.status === 'translating' && (
-                  <button className="btn btn-secondary" onClick={() => fetchChunks(activeJobId)}>
-                    <RefreshCw size={16} /> Làm mới nội dung dịch
-                  </button>
-                )}
+              <div className="header-actions">
                 {activeJob.has_pdf && (
-                  <a 
-                    href={api.getPdfDownloadUrl(activeJobId)} 
-                    target="_blank" 
-                    rel="noreferrer" 
+                  <a
+                    href={api.getPdfDownloadUrl(activeJobId)}
+                    target="_blank"
+                    rel="noreferrer"
                     className="btn btn-primary"
                   >
-                    <Download size={16} /> Tải bản dịch PDF (Chuẩn)
+                    <Download size={16} /> Tải PDF
+                  </a>
+                )}
+                {activeStatus.done && (
+                  <a
+                    href={api.getPdfDownloadUrl(activeJobId, true)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-secondary"
+                    title="Dựng lại PDF với định dạng mới nhất (mất khoảng 10–20 giây) rồi tải về"
+                    onClick={() => {
+                      showToast('Đang tạo lại PDF với định dạng mới nhất, file sẽ tự tải về sau ít giây...', 'info');
+                      setTimeout(() => fetchJobs(true), 20000);
+                    }}
+                  >
+                    <Wand2 size={16} /> Tạo lại PDF
                   </a>
                 )}
                 {activeJob.has_html && (
-                  <a 
-                    href={api.getHtmlDownloadUrl(activeJobId)} 
-                    target="_blank" 
-                    rel="noreferrer" 
+                  <a
+                    href={api.getHtmlDownloadUrl(activeJobId)}
+                    target="_blank"
+                    rel="noreferrer"
                     className="btn btn-secondary"
                   >
-                    <Download size={16} /> Tải HTML dự phòng
+                    <FileDown size={16} /> HTML
                   </a>
                 )}
+                <button
+                  className="btn btn-ghost-danger"
+                  onClick={() => setDeleteTarget(activeJob)}
+                  disabled={activeStatus.running}
+                  title={activeStatus.running ? 'Đang dịch, hãy tạm dừng trước khi xóa' : 'Xóa cuốn sách này'}
+                >
+                  <Trash2 size={16} /> Xóa
+                </button>
               </div>
             </div>
 
@@ -544,24 +592,14 @@ function App() {
             <div className="stats-grid">
               <div className="stat-card">
                 <span className="stat-label">Trạng thái</span>
-                <span style={{ 
-                  fontFamily: 'var(--font-display)',
-                  fontSize: '1.4rem',
-                  fontWeight: 800,
-                  color: activeJob.status === 'completed' ? 'var(--color-accent-green)' : 
-                         activeJob.status === 'translating' ? 'var(--color-accent-blue)' : 'var(--color-text-muted)'
-                }}>
-                  {activeJob.status === 'completed' ? 'Hoàn thành' : 
-                   activeJob.status === 'translating' ? 'Đang dịch' : 
-                   activeJob.status === 'paused' ? 'Tạm dừng' : activeJob.status}
-                </span>
+                <span className={`stat-value stat-status tone-${activeStatus.tone}`}>{activeStatus.label}</span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">Tiến trình</span>
                 <span className="stat-value">{Math.round(activeJob.progress)}%</span>
               </div>
               <div className="stat-card">
-                <span className="stat-label">Trang hiện tại / Tổng trang</span>
+                <span className="stat-label">Trang hiện tại / Tổng</span>
                 <span className="stat-value">{activeJob.current_page} / {activeJob.total_pages}</span>
               </div>
               <div className="stat-card">
@@ -572,10 +610,9 @@ function App() {
 
             {/* Bố cục Grid Dashboard 2 cột */}
             <div className="dashboard-grid">
-              
-              {/* Card 1: Cấu hình và Điều khiển Dịch */}
-              <TranslationControl 
+              <TranslationControl
                 activeJob={activeJob}
+                statusInfo={activeStatus}
                 toneStyle={toneStyle}
                 setToneStyle={setToneStyle}
                 customInstructions={customInstructions}
@@ -589,10 +626,7 @@ function App() {
                 onResetClick={() => setShowResetModal(true)}
               />
 
-
-
-              {/* Card 2: Bảng Từ Vựng Nhân Vật (Glossary Editor) */}
-              <GlossaryEditor 
+              <GlossaryEditor
                 activeJob={activeJob}
                 glossary={glossary}
                 loadingGlossary={loadingGlossary}
@@ -611,24 +645,21 @@ function App() {
                 onSave={handleSaveGlossary}
               />
 
-              {/* Card 3: Preview bản dịch song ngữ */}
-              <BilingualReader 
+              <BilingualReader
                 chunks={chunks}
                 loadingChunks={loadingChunks}
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
                 onRefresh={() => fetchChunks(activeJobId)}
               />
-              
             </div>
           </>
         )}
-
       </main>
 
       {/* Modal Reset (Dịch lại) */}
       {showResetModal && (
-        <ResetModal 
+        <ResetModal
           onClose={() => setShowResetModal(false)}
           onReset={handleResetTranslation}
           resetStartPage={resetStartPage}
@@ -637,6 +668,29 @@ function App() {
           setResetEndPage={setResetEndPage}
         />
       )}
+
+      {/* Modal xác nhận xóa sách */}
+      {deleteTarget && (
+        <ConfirmModal
+          danger
+          title="Xóa cuốn sách này?"
+          confirmLabel="Xóa vĩnh viễn"
+          busy={deleting}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={handleConfirmDelete}
+          message={
+            <>
+              <p><strong>{displayName(deleteTarget)}</strong></p>
+              <p>
+                Bản dịch, bảng từ vựng, file PDF gốc đã tải lên và file PDF/HTML bản dịch sẽ bị xóa khỏi máy.
+                Thao tác này <strong>không thể hoàn tác</strong>.
+              </p>
+            </>
+          }
+        />
+      )}
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

@@ -3,12 +3,11 @@ import React from 'react';
 export function EmptyState({ children }) {
   return (
     <div className="empty-state">
-      <span className="empty-state-icon">🌴</span>
-      <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.8rem' }}>
-        Chào mừng bạn đến với NovelTrans AI
-      </h2>
-      <p style={{ color: 'var(--color-text-muted)', maxWidth: '500px', marginBottom: '16px' }}>
-        Hệ thống dịch thuật tiểu thuyết tiếng Anh chuyên nghiệp sử dụng AI, giữ nguyên cấu trúc gốc, xưng hô phù hợp và quản lý nhân vật trực quan.
+      <div className="hero-kicker">Insert tape · Press play</div>
+      <h2 className="hero-title">NOVELTRANS AI</h2>
+      <p className="hero-sub">
+        Dịch tiểu thuyết tiếng Anh sang tiếng Việt bằng AI: giữ nguyên cấu trúc sách,
+        xưng hô đúng ngữ cảnh và quản lý tên nhân vật trong bảng từ vựng.
       </p>
       {children}
     </div>

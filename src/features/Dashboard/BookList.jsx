@@ -1,58 +1,75 @@
 import React from 'react';
-import { Upload } from 'lucide-react';
+import { Upload, Trash2 } from 'lucide-react';
+import { getStatusInfo, displayName } from '../../lib/status';
 
-export function BookList({ 
-  jobs, 
-  activeJobId, 
-  onSelectJob, 
-  loading, 
-  onAddBookClick 
+export function BookList({
+  jobs,
+  activeJobId,
+  onSelectJob,
+  onDeleteJob,
+  loading,
+  onAddBookClick
 }) {
   return (
     <>
-      <h3 className="sidebar-section-title">Danh sách tài liệu</h3>
-      
+      <div className="sidebar-section-title">
+        <span>Kệ băng của bạn</span>
+        <span className="sidebar-count">{jobs.length}</span>
+      </div>
+
       <div className="book-list-container">
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: '20px', color: 'var(--color-text-muted)' }}>
-            Đang tải danh sách...
-          </div>
+        {loading && jobs.length === 0 ? (
+          <div className="sidebar-empty">Đang tải danh sách...</div>
         ) : jobs.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '20px', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
-            Chưa có tài liệu dịch thuật nào.
-          </div>
+          <div className="sidebar-empty">Chưa có tài liệu nào. Hãy thêm một cuốn sách PDF.</div>
         ) : (
-          jobs.map((job) => (
-            <div 
-              key={job.id} 
-              className={`book-item ${activeJobId === job.id ? 'active' : ''}`}
-              onClick={() => onSelectJob(job.id)}
-            >
-              <div className="book-icon">📖</div>
-              <div className="book-info">
-                <h4 className="book-title" title={job.filename}>{job.filename}</h4>
-                <div className="book-meta">
-                  <span>Trang: {job.total_pages}</span>
-                  <span style={{ 
-                    color: job.status === 'completed' ? 'var(--color-accent-green)' : 
-                           job.status === 'translating' ? 'var(--color-accent-blue)' : 'var(--color-text-muted)',
-                    fontWeight: 'bold'
-                  }}>
-                    {job.status === 'completed' ? 'Hoàn thành' : 
-                     job.status === 'translating' ? `${Math.round(job.progress)}%` : 'Tạm dừng'}
-                  </span>
+          jobs.map((job) => {
+            const status = getStatusInfo(job);
+            const name = displayName(job);
+            const showProgress = job.status === 'translating' || (job.progress > 0 && job.progress < 100);
+            return (
+              <div
+                key={job.id}
+                className={`book-item tone-${status.tone} ${activeJobId === job.id ? 'active' : ''}`}
+                onClick={() => onSelectJob(job.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectJob(job.id); } }}
+                role="button"
+                tabIndex={0}
+                title={job.filename}
+              >
+                <div className="book-info">
+                  <h4 className="book-title">{name}</h4>
+                  <div className="book-meta">
+                    <span>{job.total_pages} trang</span>
+                    <span className={`status-chip tone-${status.tone}`}>
+                      {status.running ? `${Math.round(job.progress)}%` : status.label}
+                    </span>
+                  </div>
+                  {showProgress && (
+                    <div className="book-progress" aria-hidden="true">
+                      <div style={{ width: `${Math.max(0, Math.min(100, job.progress || 0))}%` }} />
+                    </div>
+                  )}
                 </div>
+                <button
+                  className="book-delete-btn"
+                  onClick={(e) => { e.stopPropagation(); onDeleteJob(job); }}
+                  disabled={status.running}
+                  title={status.running ? 'Đang dịch, hãy tạm dừng trước khi xóa' : 'Xóa cuốn sách này'}
+                  aria-label={`Xóa ${name}`}
+                >
+                  <Trash2 size={15} />
+                </button>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
-      {/* Nút Upload ở bottom sidebar */}
-      <div className="sidebar-upload-btn" onClick={onAddBookClick}>
-        <Upload size={20} />
+      <button className="sidebar-upload-btn" onClick={onAddBookClick}>
+        <Upload size={18} />
         <span>Thêm sách PDF mới</span>
-      </div>
+      </button>
     </>
   );
 }

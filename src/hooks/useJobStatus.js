@@ -19,19 +19,24 @@ export function useJobStatus(jobId, onJobUpdated) {
 
   const startPolling = (targetId) => {
     stopPolling();
+    let failures = 0;
     pollingRef.current = setInterval(async () => {
       try {
         const jobData = await api.getJobStatus(targetId);
+        failures = 0;
         setActiveJob(jobData);
         if (onJobUpdated) {
           onJobUpdated(jobData);
         }
-        if (jobData.status !== 'translating') {
+        // Dừng theo dõi khi job không còn dịch, hoặc DB ghi 'translating' nhưng không có vòng dịch nào chạy
+        if (jobData.status !== 'translating' || jobData.is_running === false) {
           stopPolling();
         }
       } catch (err) {
+        // Mạng/server chập chờn: thử tiếp, chỉ dừng sau 5 lần lỗi liên tiếp
+        failures += 1;
         console.error('Error during polling:', err);
-        stopPolling();
+        if (failures >= 5) stopPolling();
       }
     }, 4000);
   };
@@ -49,7 +54,7 @@ export function useJobStatus(jobId, onJobUpdated) {
       try {
         const jobData = await api.getJobStatus(jobId);
         setActiveJob(jobData);
-        if (jobData.status === 'translating') {
+        if (jobData.status === 'translating' && jobData.is_running !== false) {
           startPolling(jobId);
         } else {
           stopPolling();
