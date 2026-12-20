@@ -405,17 +405,12 @@ function App() {
 
   return (
     <div className="app-container">
-      {/* Nền thập niên 80: mặt trời sọc + lưới neon */}
-      <div className="background-decorations" aria-hidden="true">
-        <div className="sunset-sun"></div>
-        <div className="grid-floor"></div>
-      </div>
-
       {/* Cột Trái: Sidebar */}
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-title">NOVEL<span>TRANS</span></div>
-          <div className="brand-sub">Dịch tiểu thuyết bằng AI · '84</div>
+          <div className="brand-title">NOVELTRANS</div>
+          <div className="brand-stripes" aria-hidden="true"><span /><span /><span /></div>
+          <div className="brand-sub">Dịch tiểu thuyết bằng AI · 1984</div>
         </div>
         <BookList
           jobs={jobs}

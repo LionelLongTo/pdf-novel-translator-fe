@@ -3,6 +3,7 @@ import React from 'react';
 export function EmptyState({ children }) {
   return (
     <div className="empty-state">
+      <div className="hero-stripes" aria-hidden="true"><span /><span /><span /><span /></div>
       <div className="hero-kicker">Insert tape · Press play</div>
       <h2 className="hero-title">NOVELTRANS AI</h2>
       <p className="hero-sub">
