@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { api } from '../lib/api';
 
+// Job còn cần theo dõi: đang chờ trong hàng đợi, hoặc đang dịch thật (không phải trạng thái cũ bị gián đoạn)
+const isActive = (job) =>
+  job.status === 'queued' || (job.status === 'translating' && job.is_running !== false);
+
 /**
  * Custom hook to manage active job status and polling
  */
@@ -19,19 +23,24 @@ export function useJobStatus(jobId, onJobUpdated) {
 
   const startPolling = (targetId) => {
     stopPolling();
+    let failures = 0;
     pollingRef.current = setInterval(async () => {
       try {
         const jobData = await api.getJobStatus(targetId);
+        failures = 0;
         setActiveJob(jobData);
         if (onJobUpdated) {
           onJobUpdated(jobData);
         }
-        if (jobData.status !== 'translating') {
+        // Theo dõi tiếp khi đang dịch thật hoặc đang chờ trong hàng đợi
+        if (!isActive(jobData)) {
           stopPolling();
         }
       } catch (err) {
+        // Mạng/server chập chờn: thử tiếp, chỉ dừng sau 5 lần lỗi liên tiếp
+        failures += 1;
         console.error('Error during polling:', err);
-        stopPolling();
+        if (failures >= 5) stopPolling();
       }
     }, 4000);
   };
@@ -49,7 +58,7 @@ export function useJobStatus(jobId, onJobUpdated) {
       try {
         const jobData = await api.getJobStatus(jobId);
         setActiveJob(jobData);
-        if (jobData.status === 'translating') {
+        if (isActive(jobData)) {
           startPolling(jobId);
         } else {
           stopPolling();

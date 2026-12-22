@@ -19,18 +19,17 @@ export function GlossaryEditor({
   onRemove,
   onSave
 }) {
-  const isTranslating = activeJob.status === 'translating';
+  const isTranslating = activeJob.status === 'translating' && activeJob.is_running !== false;
 
   return (
     <div className="glass-card">
       <div className="card-title-bar">
         <h2 className="card-title">
-          <UserCheck size={20} style={{ color: 'var(--color-accent-blue)' }} /> 
-          Bảng từ vựng riêng biệt ({glossary.length} từ)
+          <UserCheck size={20} /> 
+          Bảng từ vựng <span className="card-count">{glossary.length}</span>
         </h2>
         <button 
-          className="btn btn-secondary" 
-          style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+          className="btn btn-secondary btn-sm" 
           onClick={onScan}
           disabled={scanLoading || isTranslating}
         >
@@ -47,13 +46,9 @@ export function GlossaryEditor({
       {/* Danh sách từ vựng hiện tại */}
       <div className="glossary-list">
         {loadingGlossary ? (
-          <div style={{ padding: '20px', textAlign: 'center', color: 'var(--color-text-muted)' }}>
-            Đang tải danh sách từ vựng...
-          </div>
+          <div className="list-empty">Đang tải danh sách từ vựng...</div>
         ) : glossary.length === 0 ? (
-          <div style={{ padding: '30px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
-            Chưa có từ vựng nào. Hãy dùng nút quét tự động hoặc nhập thủ công ở dưới.
-          </div>
+          <div className="list-empty">Chưa có từ vựng nào. Hãy dùng nút quét tự động hoặc nhập thủ công ở dưới.</div>
         ) : (
           glossary.map((item, index) => (
             <div key={item.id || index} className="glossary-item-row">
@@ -78,15 +73,15 @@ export function GlossaryEditor({
 
       {/* Form thêm từ vựng thủ công (chỉ cho phép khi không dịch) */}
       {!isTranslating && (
-        <div style={{ borderTop: '1px dashed rgba(255, 164, 153, 0.3)', marginTop: '16px', paddingTop: '16px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '8px', marginBottom: '8px' }}>
+        <div className="glossary-form">
+          <div className="glossary-form-row">
             <input 
               type="text" 
               className="form-input" 
-              placeholder="Từ gốc (En)..."
+              placeholder="Từ gốc..."
               value={newTermEn}
               onChange={(e) => setNewTermEn(e.target.value)}
-              style={{ padding: '8px 12px', fontSize: '0.85rem' }}
+              aria-label="Từ gốc trong sách"
             />
             <input 
               type="text" 
@@ -94,12 +89,14 @@ export function GlossaryEditor({
               placeholder="Bản dịch (Vi)..."
               value={newTermVi}
               onChange={(e) => setNewTermVi(e.target.value)}
-              style={{ padding: '8px 12px', fontSize: '0.85rem' }}
+              onKeyDown={(e) => { if (e.key === 'Enter') onAdd(); }}
+              aria-label="Bản dịch tiếng Việt"
             />
             <button 
               className="btn btn-primary" 
               onClick={onAdd}
-              style={{ padding: '8px 12px' }}
+              aria-label="Thêm từ vựng"
+              title="Thêm từ vựng"
             >
               <Plus size={16} />
             </button>
@@ -110,12 +107,11 @@ export function GlossaryEditor({
             placeholder="Mô tả / Lưu ý xưng hô thêm (không bắt buộc)..."
             value={newTermDesc}
             onChange={(e) => setNewTermDesc(e.target.value)}
-            style={{ padding: '8px 12px', fontSize: '0.85rem', width: '100%', marginBottom: '8px' }}
+            aria-label="Mô tả hoặc lưu ý xưng hô"
           />
           
           <button 
-            className="btn btn-secondary" 
-            style={{ width: '100%', padding: '8px', fontSize: '0.85rem' }}
+            className="btn btn-secondary btn-block" 
             onClick={onSave}
             disabled={savingGlossary}
           >

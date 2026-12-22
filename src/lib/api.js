@@ -8,8 +8,13 @@ export const api = {
    * Lấy danh sách tất cả các Job dịch thuật
    */
   async getJobs() {
-    const res = await fetch(`${API_BASE_URL}/translate/`);
-    if (!res.ok) throw new Error('Không thể tải danh sách tài liệu.');
+    const res = await fetch(`${API_BASE_URL}/translate/`).catch(() => {
+      throw new Error('Chưa kết nối được máy chủ của app (backend).');
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Không thể tải danh sách tài liệu.');
+    }
     return res.json();
   },
 
@@ -32,9 +37,9 @@ export const api = {
   },
 
   /**
-   * Tải lên một tệp tin PDF để dịch thuật
+   * Tải lên một tệp tin PDF hoặc EPUB để dịch thuật
    */
-  async uploadPdf(file) {
+  async uploadBook(file) {
     const formData = new FormData();
     formData.append('file', file);
 
@@ -44,7 +49,7 @@ export const api = {
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.detail || 'Lỗi khi tải tệp PDF lên.');
+      throw new Error(errData.detail || 'Lỗi khi tải tệp lên.');
     }
     return res.json();
   },
@@ -146,10 +151,83 @@ export const api = {
   },
 
   /**
-   * Trả về đường dẫn tải PDF
+   * Nội dung cho chế độ đọc truyện (chỉ bản tiếng Việt, đã chia đoạn / chương)
+   */
+  async getReader(jobId) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}/reader`);
+    if (!res.ok) throw new Error('Không tải được nội dung để đọc.');
+    return res.json();
+  },
+
+  /**
+   * Cài đặt hàng đợi: số cuốn chạy cùng lúc, số cuốn đang chạy, tốc độ đo được của từng provider
+   */
+  async getQueueSettings() {
+    const res = await fetch(`${API_BASE_URL}/queue/settings`);
+    if (!res.ok) throw new Error('Không tải được cài đặt hàng đợi.');
+    return res.json();
+  },
+
+  async updateQueueSettings(maxConcurrent) {
+    const res = await fetch(`${API_BASE_URL}/queue/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ max_concurrent: maxConcurrent }),
+    });
+    if (!res.ok) throw new Error('Không đổi được số cuốn chạy cùng lúc.');
+    return res.json();
+  },
+
+  /**
+   * Giọng đọc truyện: danh sách engine/giọng (VieNeu chạy trên máy) và gợi ý giọng cho truyện kinh dị
+   */
+  async getTtsEngines() {
+    const res = await fetch(`${API_BASE_URL}/tts/engines`);
+    if (!res.ok) throw new Error('Không tải được danh sách giọng đọc.');
+    return res.json();
+  },
+
+  /**
+   * Đọc một đoạn văn, trả về URL âm thanh (blob) để phát; signal để hủy khi người dùng chuyển đoạn
+   */
+  async speak({ engine, voice, text }, signal) {
+    const res = await fetch(`${API_BASE_URL}/tts/speak`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ engine, voice, text }),
+      signal,
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Không tạo được giọng đọc.');
+    }
+    return URL.createObjectURL(await res.blob());
+  },
+
+  /**
+   * Xóa hẳn một cuốn sách (bản dịch, bảng từ vựng, file gốc và file kết quả)
+   */
+  async deleteJob(jobId) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Không thể xóa tài liệu.');
+    }
+    return res.json();
+  },
+
+  /**
+   * Trả về đường dẫn tải PDF (force = true: tạo lại PDF với định dạng mới nhất rồi tải)
    */
   getPdfDownloadUrl(jobId, force = false) {
     return `${API_BASE_URL}/translate/${jobId}/download/pdf${force ? '?force=true' : ''}`;
+  },
+
+  /**
+   * Trả về đường dẫn tải EPUB (backend luôn dựng mới từ bản dịch hiện tại)
+   */
+  getEpubDownloadUrl(jobId) {
+    return `${API_BASE_URL}/translate/${jobId}/download/epub`;
   },
 
   /**
