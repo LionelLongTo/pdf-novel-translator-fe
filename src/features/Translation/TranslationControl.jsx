@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sliders, AlertCircle, Play, Pause, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { ProgressBar } from '../../components/ProgressBar';
+import { ProviderModelFields } from '../../components/ProviderModelFields';
 import { SOURCE_LANGUAGES } from '../../lib/languages';
 
 export function TranslationControl({ 
@@ -14,6 +15,7 @@ export function TranslationControl({
   setTranslatorProvider,
   translatorModel,
   setTranslatorModel,
+  envDefaults,
   sourceLanguage,
   setSourceLanguage,
   onStart, 
@@ -73,96 +75,15 @@ export function TranslationControl({
           </select>
         </div>
 
-        <div className="form-group" style={{ marginBottom: 0 }}>
-          <label className="form-label">Cổng dịch (Provider)</label>
-          <select 
-            className="form-select"
-            value={translatorProvider}
-            onChange={(e) => setTranslatorProvider(e.target.value)}
-          >
-            <option value="openrouter">OpenRouter API (Tài khoản OpenRouter)</option>
-            <option value="google">Google Gemini API (Xoay vòng 5 Keys cá nhân)</option>
-            <option value="alibaba">Alibaba Model Studio (Qwen Singapore)</option>
-            <option value="antigravity">Antigravity CLI (agy - tài khoản Google)</option>
-            <option value="claude">Claude CLI (claude - tài khoản Claude)</option>
-          </select>
-        </div>
-
-        {translatorProvider === 'claude' && (
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Mẫu mô hình (Model)</label>
-            <select
-              className="form-select"
-              value={translatorModel}
-              onChange={(e) => setTranslatorModel(e.target.value)}
-            >
-              <option value="sonnet">Claude Sonnet (cân bằng chất lượng & hạn mức)</option>
-              <option value="opus">Claude Opus (dịch hay nhất, tốn hạn mức hơn)</option>
-              <option value="haiku">Claude Haiku (nhanh, tiết kiệm)</option>
-            </select>
-            <small className="form-hint">
-              Nếu Claude từ chối dịch một đoạn, đoạn đó sẽ tự chuyển sang Antigravity CLI.
-            </small>
-          </div>
-        )}
-
-        {translatorProvider === 'antigravity' && (
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Mẫu mô hình (Model)</label>
-            <select
-              className="form-select"
-              value={translatorModel}
-              onChange={(e) => setTranslatorModel(e.target.value)}
-            >
-              {/* Danh sách lấy từ lệnh `agy models` */}
-              <optgroup label="Gemini 4 Neon">
-                <option value="gemini-4-neon-low">Gemini 4 Neon (Low)</option>
-                <option value="gemini-4-neon-medium">Gemini 4 Neon (Medium)</option>
-                <option value="gemini-4-neon-high">Gemini 4 Neon (High)</option>
-                <option value="gemini-4-neon-xhigh">Gemini 4 Neon (XHigh)</option>
-              </optgroup>
-              <optgroup label="Gemini 4 Carbon">
-                <option value="gemini-4-carbon-low">Gemini 4 Carbon (Low)</option>
-                <option value="gemini-4-carbon-medium">Gemini 4 Carbon (Medium)</option>
-                <option value="gemini-4-carbon-high">Gemini 4 Carbon (High)</option>
-              </optgroup>
-              <optgroup label="Gemini 4 Hydrogen">
-                <option value="gemini-4-hydrogen-low">Gemini 4 Hydrogen (Low)</option>
-                <option value="gemini-4-hydrogen-medium">Gemini 4 Hydrogen (Medium)</option>
-                <option value="gemini-4-hydrogen-high">Gemini 4 Hydrogen (High)</option>
-                <option value="gemini-4-hydrogen-xhigh">Gemini 4 Hydrogen (XHigh)</option>
-              </optgroup>
-            </select>
-          </div>
-        )}
-
-        {translatorProvider === 'alibaba' && (
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Mẫu mô hình (Model)</label>
-            <select 
-              className="form-select"
-              value={translatorModel}
-              onChange={(e) => setTranslatorModel(e.target.value)}
-            >
-              <optgroup label="DeepSeek (Ưu tiên)">
-                <option value="deepseek-v4-pro">DeepSeek V4 Pro (Cực mạnh)</option>
-                <option value="deepseek-v4-flash">DeepSeek V4 Flash (Nhanh & rẻ)</option>
-                <option value="deepseek-v3.2">DeepSeek V3.2 (Bản ổn định)</option>
-              </optgroup>
-              <optgroup label="GLM (Zhipu)">
-                <option value="glm-5.2">GLM-5.2 (Thông minh vượt trội)</option>
-                <option value="glm-5.1">GLM-5.1 (Bản tiền nhiệm)</option>
-              </optgroup>
-              <optgroup label="Qwen (Alibaba)">
-                <option value="qwen3.7-plus">Qwen 3.7 Plus (Mới nhất)</option>
-                <option value="qwen-plus">Qwen Plus (Cân bằng & Tốc độ)</option>
-                <option value="qwen3.7-max-preview">Qwen 3.7 Max Preview (Cực mạnh)</option>
-                <option value="qwen-max">Qwen Max (Thông minh nhất)</option>
-                <option value="qwen3.6-plus">Qwen 3.6 Plus (Ổn định)</option>
-              </optgroup>
-            </select>
-          </div>
-        )}
+        <ProviderModelFields
+          idPrefix="control"
+          provider={translatorProvider}
+          model={translatorModel}
+          envDefaults={envDefaults}
+          onProviderChange={setTranslatorProvider}
+          onModelChange={setTranslatorModel}
+          groupStyle={{ marginBottom: 0 }}
+        />
 
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">Văn phong dịch thuật</label>

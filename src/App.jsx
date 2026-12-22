@@ -20,6 +20,8 @@ import { Toast } from './components/Toast';
 import { BookList } from './features/Dashboard/BookList';
 import { TranslationControl } from './features/Translation/TranslationControl';
 import { GlossaryEditor } from './features/Glossary/GlossaryEditor';
+import { ProviderModelFields } from './components/ProviderModelFields';
+import { resolveModel, estimateCost } from './lib/models';
 import { SOURCE_LANGUAGES, languageLabel } from './lib/languages';
 import { BilingualReader } from './features/Reader/BilingualReader';
 import { ReaderMode } from './features/Reader/ReaderMode';
@@ -79,7 +81,9 @@ function App() {
 
   // State Cổng dịch (Provider)
   const [translatorProvider, setTranslatorProvider] = useState('openrouter');
-  const [translatorModel, setTranslatorModel] = useState('deepseek-v4-pro');
+  const [translatorModel, setTranslatorModel] = useState('');
+  // Model thực sự gửi đi: đổi cổng dịch thì tự về model mặc định của cổng đó
+  const selectedModel = resolveModel(translatorProvider, translatorModel, queue?.default_models);
 
   // Ngôn ngữ gốc của sách (backend tự nhận diện khi tải lên, người dùng đổi lại được)
   const [sourceLanguage, setSourceLanguage] = useState('en');
@@ -89,22 +93,6 @@ function App() {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), type === 'error' ? 7000 : 4000);
   }, []);
-
-  // Đổi provider kèm đổi model cho khớp: Antigravity dùng model Gemini (gemini-...), Claude dùng sonnet/opus/haiku,
-  // các provider khác dùng model mặc định cũ
-  const handleProviderChange = (provider) => {
-    setTranslatorProvider(provider);
-    const model = translatorModel || '';
-    const isGeminiModel = model.startsWith('gemini');
-    const isClaudeModel = ['sonnet', 'opus', 'haiku'].includes(model) || model.startsWith('claude');
-    if (provider === 'antigravity') {
-      if (!isGeminiModel) setTranslatorModel('gemini-4-neon-medium');
-    } else if (provider === 'claude') {
-      if (!isClaudeModel) setTranslatorModel('sonnet');
-    } else if (isGeminiModel || isClaudeModel) {
-      setTranslatorModel('deepseek-v4-pro');
-    }
-  };
 
   // Lỗi khi tải danh sách sách (mất mạng / backend chưa sẵn sàng): phải báo rõ, không hiện như kệ trống
   const [jobsError, setJobsError] = useState(null);
@@ -257,7 +245,7 @@ function App() {
       setToneStyle(activeJob.tone_style || 'literary');
       setCustomInstructions(activeJob.custom_instructions || '');
       setTranslatorProvider(activeJob.translator_provider || 'openrouter');
-      setTranslatorModel(activeJob.translator_model || 'deepseek-v4-pro');
+      setTranslatorModel(activeJob.translator_model || '');
       setSourceLanguage(activeJob.source_language || 'en');
     }
   }, [activeJob?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -320,7 +308,7 @@ function App() {
         tone_style: toneStyle,
         custom_instructions: customInstructions,
         translator_provider: translatorProvider,
-        translator_model: translatorModel,
+        translator_model: selectedModel,
         source_language: sourceLanguage,
         glossary: toGlossaryPayload(glossary)
       };
@@ -379,7 +367,7 @@ function App() {
         tone_style: toneStyle,
         custom_instructions: customInstructions,
         translator_provider: translatorProvider,
-        translator_model: translatorModel,
+        translator_model: selectedModel,
         source_language: sourceLanguage,
         glossary: toGlossaryPayload(glossary)
       });
@@ -506,7 +494,10 @@ function App() {
   const activeStatus = getStatusInfo(activeJob);
 
   // Ước tính thời gian dịch theo tốc độ đo được của provider/model đang chọn (nếu đã có số liệu)
-  const providerSpeed = queue?.provider_speed?.[`${translatorProvider}:${translatorModel}`]?.sec_per_page;
+  const providerSpeed = queue?.provider_speed?.[`${translatorProvider}:${selectedModel}`]?.sec_per_page;
+  const setupCost = newUploadedJob && estimateCost(
+    translatorProvider, selectedModel, newUploadedJob.total_words, newUploadedJob.total_pages
+  );
   const providerLabel = PROVIDER_LABELS[translatorProvider] || translatorProvider;
 
   return (
@@ -564,7 +555,8 @@ function App() {
               </div>
               <div className="stat-card">
                 <span className="stat-label">Ước lượng chi phí</span>
-                <span className="stat-value">${newUploadedJob.estimated_cost.toFixed(2)}</span>
+                <span className="stat-value">{setupCost.value}</span>
+                <span className="stat-sub">{setupCost.note}</span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">Ước tính thời gian</span>
@@ -601,21 +593,14 @@ function App() {
               </span>
             </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="setup-provider">Cổng dịch (Provider)</label>
-              <select
-                id="setup-provider"
-                className="form-select"
-                value={translatorProvider}
-                onChange={(e) => handleProviderChange(e.target.value)}
-              >
-                <option value="openrouter">OpenRouter API (Tài khoản OpenRouter)</option>
-                <option value="google">Google Gemini API (Xoay vòng 5 Keys cá nhân)</option>
-                <option value="alibaba">Alibaba Model Studio (Qwen Singapore)</option>
-                <option value="antigravity">Antigravity CLI (agy - tài khoản Google)</option>
-                <option value="claude">Claude CLI (claude - tài khoản Claude)</option>
-              </select>
-            </div>
+            <ProviderModelFields
+              idPrefix="setup"
+              provider={translatorProvider}
+              model={selectedModel}
+              envDefaults={queue?.default_models}
+              onProviderChange={setTranslatorProvider}
+              onModelChange={setTranslatorModel}
+            />
 
             <div className="form-group">
               <label className="form-label" htmlFor="setup-tone">Phong cách / Văn phong dịch</label>
@@ -779,8 +764,9 @@ function App() {
                 customInstructions={customInstructions}
                 setCustomInstructions={setCustomInstructions}
                 translatorProvider={translatorProvider}
-                setTranslatorProvider={handleProviderChange}
-                translatorModel={translatorModel}
+                setTranslatorProvider={setTranslatorProvider}
+                translatorModel={selectedModel}
+                envDefaults={queue?.default_models}
                 setTranslatorModel={setTranslatorModel}
                 sourceLanguage={sourceLanguage}
                 setSourceLanguage={setSourceLanguage}
