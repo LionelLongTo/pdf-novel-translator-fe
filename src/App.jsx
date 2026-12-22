@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
+  ArrowLeft,
   Download,
+  Pencil,
   Play,
   RefreshCw,
   Sparkles,
@@ -16,8 +18,11 @@ import { DragDropUpload } from './components/DragDropUpload';
 import { EmptyState } from './components/EmptyState';
 import { ResetModal } from './components/ResetModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import { PhoneModal } from './components/PhoneModal';
 import { Toast } from './components/Toast';
-import { BookList } from './features/Dashboard/BookList';
+import { TopBar } from './components/TopBar';
+import { EditBookModal } from './components/EditBookModal';
+import { Shelf } from './features/Dashboard/Shelf';
 import { TranslationControl } from './features/Translation/TranslationControl';
 import { GlossaryEditor } from './features/Glossary/GlossaryEditor';
 import { ProviderModelFields } from './components/ProviderModelFields';
@@ -53,7 +58,11 @@ function App() {
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
-  const [showReader, setShowReader] = useState(false);
+  const [readerJobId, setReaderJobId] = useState(null); // cuốn đang mở ở chế độ đọc
+  const [addingBook, setAddingBook] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [showPhone, setShowPhone] = useState(false);
   const [queue, setQueue] = useState(null);
   const [notifyState, setNotifyState] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
@@ -96,6 +105,7 @@ function App() {
 
   // Lỗi khi tải danh sách sách (mất mạng / backend chưa sẵn sàng): phải báo rõ, không hiện như kệ trống
   const [jobsError, setJobsError] = useState(null);
+  const [jobsLoaded, setJobsLoaded] = useState(false);
 
   // Fetch danh sách jobs (silent = không hiện "Đang tải" khi tự làm mới định kỳ)
   const fetchJobs = useCallback(async (silent = false) => {
@@ -106,6 +116,7 @@ function App() {
         api.getQueueSettings().catch(() => null)
       ]);
       setJobs(data);
+      setJobsLoaded(true);
       setJobsError(null);
       if (queueData) setQueue(queueData);
     } catch (error) {
@@ -149,7 +160,7 @@ function App() {
     startPolling,
     stopPolling
   } = useJobStatus(activeJobId, (updatedJobData) => {
-    // Callback cập nhật danh sách sách bên sidebar
+    // Callback cập nhật danh sách sách trên kệ
     setJobs(prevJobs =>
       prevJobs.map(j => j.id === updatedJobData.id ? {
         ...j,
@@ -158,7 +169,8 @@ function App() {
         is_running: updatedJobData.is_running,
         has_pdf: updatedJobData.has_pdf,
         queue_position: updatedJobData.queue_position,
-        eta_seconds: updatedJobData.eta_seconds
+        eta_seconds: updatedJobData.eta_seconds,
+        read_percent: updatedJobData.read_percent
       } : j)
     );
     // Refresh chunks dịch định kỳ khi đang dịch để cập nhật nội dung song ngữ
@@ -179,13 +191,21 @@ function App() {
     return () => clearInterval(timer);
   }, [jobsError, fetchJobs]);
 
-  // Khi có cuốn đang dịch hoặc đang chờ (kể cả cuốn không mở), tự làm mới thanh bên mỗi 8 giây
+  // Khi có cuốn đang dịch hoặc đang chờ (kể cả cuốn không mở), tự làm mới kệ sách mỗi 8 giây
   const anyActive = jobs.some(j => (j.status === 'translating' && j.is_running) || j.status === 'queued');
   useEffect(() => {
     if (!anyActive) return undefined;
     const timer = setInterval(() => fetchJobs(true), 8000);
     return () => clearInterval(timer);
   }, [anyActive, fetchJobs]);
+
+  // Lần đầu mở, backend lấy bìa ở luồng nền (spine = null khi chưa xong): tải lại để thay gáy trơn bằng màu thật
+  const coversPending = jobs.some(j => j.spine === null);
+  useEffect(() => {
+    if (!coversPending) return undefined;
+    const timer = setInterval(() => fetchJobs(true), 2000);
+    return () => clearInterval(timer);
+  }, [coversPending, fetchJobs]);
 
   // Thông báo trên màn hình máy tính khi một cuốn dịch xong hoặc gặp lỗi
   useEffect(() => {
@@ -255,7 +275,7 @@ function App() {
     if (jobId === activeJobId) return;
     setActiveJobId(jobId);
     setNewUploadedJob(null);
-    setShowReader(false);
+    setAddingBook(false);
     setSearchQuery('');
     setScanMessage('');
     setChunks([]);
@@ -264,10 +284,9 @@ function App() {
     fetchChunks(jobId);
   };
 
-  // Về màn hình thêm sách: xóa dữ liệu của cuốn đang mở để không bị gửi nhầm sang cuốn mới
-  const handleAddBookClick = () => {
+  // Rời cuốn đang mở: xóa dữ liệu của cuốn đó để không bị gửi nhầm sang cuốn mới
+  const leaveBook = () => {
     stopPolling();
-    setShowReader(false);
     setActiveJobId(null);
     setNewUploadedJob(null);
     setChunks([]);
@@ -277,6 +296,43 @@ function App() {
     setToneStyle('literary');
     setCustomInstructions('');
     setSourceLanguage('en');
+  };
+
+  const handleAddBookClick = () => {
+    leaveBook();
+    setAddingBook(true);
+  };
+
+  const handleGoHome = () => {
+    leaveBook();
+    setAddingBook(false);
+    fetchJobs(true);
+  };
+
+  // Đóng chế độ đọc: cập nhật lại phần trăm đã đọc trên kệ (vị trí được lưu ngay khi đóng)
+  const handleCloseReader = () => {
+    setReaderJobId(null);
+    setTimeout(() => fetchJobs(true), 500);
+  };
+
+  const handleSaveDetails = async (details) => {
+    setSavingDetails(true);
+    try {
+      const updated = await api.updateDetails(editTarget.id, details);
+      setJobs(prev => prev.map(j => (j.id === updated.id ? updated : j)));
+      if (updated.id === activeJobId) setActiveJob(updated);
+      setEditTarget(null);
+      showToast(
+        updated.has_pdf
+          ? 'Đã lưu tên sách. Muốn trang bìa PDF đổi theo, vào Chi tiết bản dịch và bấm Tạo lại PDF.'
+          : 'Đã lưu tên sách.',
+        'success'
+      );
+    } catch (error) {
+      showToast(error.message, 'error');
+    } finally {
+      setSavingDetails(false);
+    }
   };
 
   const handleUploadStart = () => {
@@ -500,32 +556,40 @@ function App() {
   );
   const providerLabel = PROVIDER_LABELS[translatorProvider] || translatorProvider;
 
+  // Chưa có cuốn nào thì mở thẳng màn hình thêm sách
+  const noBooks = jobsLoaded && !jobs.length && !jobsError;
+  const view = activeJobId ? 'detail' : (addingBook || newUploadedJob || uploading || noBooks) ? 'add' : 'shelf';
+
   return (
     <div className="app-container">
-      {/* Cột Trái: Sidebar */}
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-title">NOVELTRANS</div>
-          <div className="brand-stripes" aria-hidden="true"><span /><span /><span /></div>
-          <div className="brand-sub">Dịch tiểu thuyết bằng AI · 1984</div>
-        </div>
-        <BookList
+      <TopBar
+        onHome={handleGoHome}
+        queue={queue}
+        onChangeConcurrency={handleChangeConcurrency}
+        notifyState={notifyState}
+        onEnableNotify={handleEnableNotify}
+        onOpenPhone={() => setShowPhone(true)}
+        onAddBook={handleAddBookClick}
+      />
+
+      {view === 'shelf' && (
+        <Shelf
           jobs={jobs}
-          activeJobId={activeJobId}
-          onSelectJob={handleSelectJob}
-          onDeleteJob={setDeleteTarget}
           loading={loadingJobs}
           error={jobsError}
-          onAddBookClick={handleAddBookClick}
           queue={queue}
-          onChangeConcurrency={handleChangeConcurrency}
-          notifyState={notifyState}
-          onEnableNotify={handleEnableNotify}
+          onRead={setReaderJobId}
+          onOpen={handleSelectJob}
+          onEdit={setEditTarget}
         />
-      </aside>
+      )}
 
-      {/* Cột Phải: Main Content Workspace */}
+      {/* Thêm sách mới hoặc chi tiết một cuốn */}
+      {view !== 'shelf' && (
       <main className="main-content">
+        {jobs.length > 0 && (
+          <button className="back-link" onClick={handleGoHome}><ArrowLeft size={17} /> Về kệ sách</button>
+        )}
 
         {/* Trường hợp 1: Chưa chọn sách và chưa upload gì mới -> Drag & Drop */}
         {!activeJobId && !newUploadedJob && (
@@ -634,7 +698,7 @@ function App() {
               <button className="btn btn-primary" onClick={handleStartTranslate}>
                 <Play size={16} /> Bắt đầu dịch ngay
               </button>
-              <button className="btn btn-secondary" onClick={handleAddBookClick}>
+              <button className="btn btn-secondary" onClick={handleGoHome}>
                 Hủy bỏ
               </button>
             </div>
@@ -652,6 +716,7 @@ function App() {
             <div className="top-header">
               <div className="header-title-section">
                 <h1 className="header-title" title={activeJob.filename}>{displayName(activeJob)}</h1>
+                {activeJob.author && <p className="header-author">{activeJob.author}</p>}
                 <div className="header-meta">
                   <span className={`status-chip tone-${activeStatus.tone}`}>{activeStatus.label}</span>
                   <span className={`tone-badge ${activeJob.tone_style}`}>
@@ -663,8 +728,11 @@ function App() {
               </div>
 
               <div className="header-actions">
+                <button className="btn btn-secondary" onClick={() => setEditTarget(activeJob)}>
+                  <Pencil size={15} /> Sửa tên
+                </button>
                 {activeJob.progress > 0 && (
-                  <button className="btn btn-secondary" onClick={() => setShowReader(true)}>
+                  <button className="btn btn-secondary" onClick={() => setReaderJobId(activeJobId)}>
                     <BookOpen size={16} /> Đọc truyện
                   </button>
                 )}
@@ -806,6 +874,7 @@ function App() {
           </>
         )}
       </main>
+      )}
 
       {/* Modal Reset (Dịch lại) */}
       {showResetModal && (
@@ -840,9 +909,18 @@ function App() {
         />
       )}
 
-      {showReader && activeJobId && (
-        <ReaderMode jobId={activeJobId} onClose={() => setShowReader(false)} />
+      {editTarget && (
+        <EditBookModal
+          job={editTarget}
+          busy={savingDetails}
+          onCancel={() => setEditTarget(null)}
+          onSave={handleSaveDetails}
+        />
       )}
+
+      {readerJobId && <ReaderMode jobId={readerJobId} onClose={handleCloseReader} />}
+
+      {showPhone && <PhoneModal onClose={() => setShowPhone(false)} />}
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>

@@ -1,4 +1,4 @@
-// Nhãn trạng thái / văn phong dùng chung cho thanh bên và bảng điều khiển
+// Nhãn trạng thái / văn phong dùng chung cho kệ sách và bảng điều khiển
 
 export function getStatusInfo(job) {
   if (!job) return { label: '', tone: 'muted' };
