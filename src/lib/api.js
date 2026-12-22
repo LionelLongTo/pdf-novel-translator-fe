@@ -8,8 +8,13 @@ export const api = {
    * Lấy danh sách tất cả các Job dịch thuật
    */
   async getJobs() {
-    const res = await fetch(`${API_BASE_URL}/translate/`);
-    if (!res.ok) throw new Error('Không thể tải danh sách tài liệu.');
+    const res = await fetch(`${API_BASE_URL}/translate/`).catch(() => {
+      throw new Error('Chưa kết nối được máy chủ của app (backend).');
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || 'Không thể tải danh sách tài liệu.');
+    }
     return res.json();
   },
 

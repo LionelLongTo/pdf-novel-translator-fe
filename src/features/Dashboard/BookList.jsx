@@ -8,6 +8,7 @@ export function BookList({
   onSelectJob,
   onDeleteJob,
   loading,
+  error,
   onAddBookClick,
   queue,
   onChangeConcurrency,
@@ -60,11 +61,18 @@ export function BookList({
 
       <div className="sidebar-section-title">
         <span>Kệ băng của bạn</span>
-        <span className="sidebar-count">{jobs.length}</span>
+        <span className="sidebar-count">{error && jobs.length === 0 ? '–' : jobs.length}</span>
       </div>
 
       <div className="book-list-container">
-        {loading && jobs.length === 0 ? (
+        {error && (
+          <div className="sidebar-error" role="alert">
+            <strong>Chưa tải được danh sách sách</strong>
+            <span>{error}</span>
+            <span>Sách đã dịch không bị xóa. Đang tự thử lại...</span>
+          </div>
+        )}
+        {error && jobs.length === 0 ? null : loading && jobs.length === 0 ? (
           <div className="sidebar-empty">Đang tải danh sách...</div>
         ) : jobs.length === 0 ? (
           <div className="sidebar-empty">Chưa có tài liệu nào. Hãy thêm một cuốn sách PDF hoặc EPUB.</div>

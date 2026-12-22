@@ -106,6 +106,9 @@ function App() {
     }
   };
 
+  // Lỗi khi tải danh sách sách (mất mạng / backend chưa sẵn sàng): phải báo rõ, không hiện như kệ trống
+  const [jobsError, setJobsError] = useState(null);
+
   // Fetch danh sách jobs (silent = không hiện "Đang tải" khi tự làm mới định kỳ)
   const fetchJobs = useCallback(async (silent = false) => {
     if (!silent) setLoadingJobs(true);
@@ -115,9 +118,11 @@ function App() {
         api.getQueueSettings().catch(() => null)
       ]);
       setJobs(data);
+      setJobsError(null);
       if (queueData) setQueue(queueData);
     } catch (error) {
       console.error('Không thể tải danh sách tài liệu:', error);
+      setJobsError(error.message);
     } finally {
       if (!silent) setLoadingJobs(false);
     }
@@ -178,6 +183,13 @@ function App() {
   useEffect(() => {
     fetchJobs();
   }, [fetchJobs]);
+
+  // Mất kết nối: tự thử lại tới khi tải được danh sách
+  useEffect(() => {
+    if (!jobsError) return undefined;
+    const timer = setInterval(() => fetchJobs(true), 5000);
+    return () => clearInterval(timer);
+  }, [jobsError, fetchJobs]);
 
   // Khi có cuốn đang dịch hoặc đang chờ (kể cả cuốn không mở), tự làm mới thanh bên mỗi 8 giây
   const anyActive = jobs.some(j => (j.status === 'translating' && j.is_running) || j.status === 'queued');
@@ -512,6 +524,7 @@ function App() {
           onSelectJob={handleSelectJob}
           onDeleteJob={setDeleteTarget}
           loading={loadingJobs}
+          error={jobsError}
           onAddBookClick={handleAddBookClick}
           queue={queue}
           onChangeConcurrency={handleChangeConcurrency}
