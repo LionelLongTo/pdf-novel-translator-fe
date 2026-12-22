@@ -9,14 +9,14 @@ export function DragDropUpload({ onUploadStart, onUploadSuccess, onUploadError, 
   const handleFile = async (file) => {
     if (!file || uploading) return;
 
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      onUploadError('Chỉ hỗ trợ định dạng tệp PDF.');
+    if (!/\.(pdf|epub)$/i.test(file.name)) {
+      onUploadError('Chỉ hỗ trợ tệp PDF hoặc EPUB.');
       return;
     }
 
     onUploadStart();
     try {
-      const result = await api.uploadPdf(file);
+      const result = await api.uploadBook(file);
       onUploadSuccess(result);
     } catch (err) {
       onUploadError(err.message || 'Có lỗi xảy ra trong quá trình upload.');
@@ -37,12 +37,12 @@ export function DragDropUpload({ onUploadStart, onUploadSuccess, onUploadError, 
         onDrop={(e) => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files[0]); }}
         role="button"
         tabIndex={0}
-        aria-label="Chọn hoặc kéo thả file PDF"
+        aria-label="Chọn hoặc kéo thả file PDF hoặc EPUB"
       >
         <div className="upload-icon-circle">
           {uploading ? <RefreshCw className="animate-spin" size={34} /> : <Upload size={34} />}
         </div>
-        <h3 className="upload-heading">{uploading ? 'Đang tải lên & phân tích...' : 'Kéo & thả file PDF vào đây'}</h3>
+        <h3 className="upload-heading">{uploading ? 'Đang tải lên & phân tích...' : 'Kéo & thả file PDF hoặc EPUB vào đây'}</h3>
         <p className="upload-subheading">
           {uploading ? 'Vui lòng đợi trong giây lát.' : 'hoặc bấm để chọn file tiểu thuyết từ máy tính'}
         </p>
@@ -51,7 +51,7 @@ export function DragDropUpload({ onUploadStart, onUploadSuccess, onUploadError, 
           type="file"
           ref={fileInputRef}
           onChange={(e) => handleFile(e.target.files[0])}
-          accept=".pdf"
+          accept=".pdf,.epub,application/pdf,application/epub+zip"
           hidden
         />
       </div>

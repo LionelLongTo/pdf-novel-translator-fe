@@ -67,7 +67,7 @@ export function BookList({
         {loading && jobs.length === 0 ? (
           <div className="sidebar-empty">Đang tải danh sách...</div>
         ) : jobs.length === 0 ? (
-          <div className="sidebar-empty">Chưa có tài liệu nào. Hãy thêm một cuốn sách PDF.</div>
+          <div className="sidebar-empty">Chưa có tài liệu nào. Hãy thêm một cuốn sách PDF hoặc EPUB.</div>
         ) : (
           jobs.map((job) => {
             const status = getStatusInfo(job);
@@ -116,7 +116,7 @@ export function BookList({
 
       <button className="sidebar-upload-btn" onClick={onAddBookClick}>
         <Upload size={18} />
-        <span>Thêm sách PDF mới</span>
+        <span>Thêm sách mới</span>
       </button>
     </>
   );

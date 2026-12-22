@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sliders, AlertCircle, Play, Pause, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { ProgressBar } from '../../components/ProgressBar';
+import { SOURCE_LANGUAGES } from '../../lib/languages';
 
 export function TranslationControl({ 
   activeJob, 
@@ -13,6 +14,8 @@ export function TranslationControl({
   setTranslatorProvider,
   translatorModel,
   setTranslatorModel,
+  sourceLanguage,
+  setSourceLanguage,
   onStart, 
   onPause, 
   onResetClick 
@@ -58,6 +61,18 @@ export function TranslationControl({
 
       {/* Form thay đổi phong cách (chỉ sửa khi đang tạm dừng / pending) */}
       <fieldset disabled={isTranslating} className="control-fieldset">
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label" htmlFor="control-language">Ngôn ngữ gốc của sách</label>
+          <select
+            id="control-language"
+            className="form-select"
+            value={sourceLanguage}
+            onChange={(e) => setSourceLanguage(e.target.value)}
+          >
+            {SOURCE_LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+          </select>
+        </div>
+
         <div className="form-group" style={{ marginBottom: 0 }}>
           <label className="form-label">Cổng dịch (Provider)</label>
           <select 

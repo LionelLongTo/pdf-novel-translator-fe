@@ -12,6 +12,9 @@ function RichText({ text }) {
     if (!line) return null;
     const mark = line.match(PAGE_MARK);
     if (mark) return <div key={idx} className="reader-page-mark">Trang {mark[1]}</div>;
+    // Sách EPUB: '## ' / '### ' là tiêu đề
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    if (heading) return <p key={idx} className="reader-heading">{renderInline(heading[1], idx)}</p>;
     return <p key={idx}>{renderInline(line, idx)}</p>;
   });
 }
@@ -23,6 +26,7 @@ const CHUNK_STATUS = {
 };
 
 export function BilingualReader({
+  sourceLanguage = 'en',
   chunks,
   loadingChunks,
   searchQuery,
@@ -86,7 +90,7 @@ export function BilingualReader({
 
                 <div className="bilingual-grid">
                   <div className="english-panel">
-                    <div className="panel-lang">EN</div>
+                    <div className="panel-lang">{sourceLanguage.toUpperCase()}</div>
                     {chunk.original_text
                       ? <RichText text={chunk.original_text} />
                       : <span className="panel-placeholder">[Đang trích xuất văn bản...]</span>}

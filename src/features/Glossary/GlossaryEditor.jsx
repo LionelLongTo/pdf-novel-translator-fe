@@ -78,10 +78,10 @@ export function GlossaryEditor({
             <input 
               type="text" 
               className="form-input" 
-              placeholder="Từ gốc (En)..."
+              placeholder="Từ gốc..."
               value={newTermEn}
               onChange={(e) => setNewTermEn(e.target.value)}
-              aria-label="Từ gốc tiếng Anh"
+              aria-label="Từ gốc trong sách"
             />
             <input 
               type="text" 

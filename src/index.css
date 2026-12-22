@@ -25,7 +25,7 @@
 
   --font-display: 'Oswald', 'Be Vietnam Pro', 'Arial Narrow', sans-serif;
   --font-body: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-read: 'Noto Serif', Georgia, 'Times New Roman', serif;
+  --font-read: 'Noto Serif', Cambria, 'Times New Roman', serif;
 
   --radius: 3px;
   --t-fast: 0.15s ease;
@@ -1014,6 +1014,9 @@ fieldset:disabled .form-textarea {
 }
 
 .reader-page-mark:first-of-type { margin-top: 0; }
+
+.english-panel p.reader-heading,
+.vietnamese-panel p.reader-heading { font-weight: 600; text-align: center; margin: 12px 0; }
 
 .panel-placeholder { font-style: italic; color: var(--muted); }
 .panel-error { color: #a8322a; }

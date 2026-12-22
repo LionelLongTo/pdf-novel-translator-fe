@@ -20,6 +20,7 @@ import { Toast } from './components/Toast';
 import { BookList } from './features/Dashboard/BookList';
 import { TranslationControl } from './features/Translation/TranslationControl';
 import { GlossaryEditor } from './features/Glossary/GlossaryEditor';
+import { SOURCE_LANGUAGES, languageLabel } from './lib/languages';
 import { BilingualReader } from './features/Reader/BilingualReader';
 import { ReaderMode } from './features/Reader/ReaderMode';
 
@@ -79,6 +80,9 @@ function App() {
   // State Cổng dịch (Provider)
   const [translatorProvider, setTranslatorProvider] = useState('openrouter');
   const [translatorModel, setTranslatorModel] = useState('deepseek-v4-pro');
+
+  // Ngôn ngữ gốc của sách (backend tự nhận diện khi tải lên, người dùng đổi lại được)
+  const [sourceLanguage, setSourceLanguage] = useState('en');
 
   const showToast = useCallback((message, type = 'info') => {
     setToast({ message, type });
@@ -195,7 +199,7 @@ function App() {
         if (j.status === 'completed' || j.status === 'failed') {
           const done = j.status === 'completed';
           const title = done ? 'Đã dịch xong' : 'Dịch bị lỗi';
-          const body = displayName(j) + (done ? ' — bản PDF đã sẵn sàng.' : ' — mở app để xem lỗi.');
+          const body = displayName(j) + (done ? ' — bản PDF và EPUB đã sẵn sàng.' : ' — mở app để xem lỗi.');
           showToast(`${title}: ${displayName(j)}`, done ? 'success' : 'error');
           if ('Notification' in window && Notification.permission === 'granted') {
             try {
@@ -242,6 +246,7 @@ function App() {
       setCustomInstructions(activeJob.custom_instructions || '');
       setTranslatorProvider(activeJob.translator_provider || 'openrouter');
       setTranslatorModel(activeJob.translator_model || 'deepseek-v4-pro');
+      setSourceLanguage(activeJob.source_language || 'en');
     }
   }, [activeJob?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -271,6 +276,7 @@ function App() {
     setUploadError(null);
     setToneStyle('literary');
     setCustomInstructions('');
+    setSourceLanguage('en');
   };
 
   const handleUploadStart = () => {
@@ -282,6 +288,7 @@ function App() {
     setGlossary([]);
     setChunks([]);
     setNewUploadedJob(result);
+    setSourceLanguage(result.source_language || 'en');
     setUploading(false);
     fetchJobs(true);
   };
@@ -302,6 +309,7 @@ function App() {
         custom_instructions: customInstructions,
         translator_provider: translatorProvider,
         translator_model: translatorModel,
+        source_language: sourceLanguage,
         glossary: toGlossaryPayload(glossary)
       };
 
@@ -360,6 +368,7 @@ function App() {
         custom_instructions: customInstructions,
         translator_provider: translatorProvider,
         translator_model: translatorModel,
+        source_language: sourceLanguage,
         glossary: toGlossaryPayload(glossary)
       });
 
@@ -385,7 +394,7 @@ function App() {
   // Thêm từ vựng thủ công
   const handleAddGlossaryItem = () => {
     if (!newTermEn.trim() || !newTermVi.trim()) {
-      showToast('Vui lòng điền tên tiếng Anh và bản dịch tiếng Việt.', 'error');
+      showToast('Vui lòng điền từ gốc và bản dịch tiếng Việt.', 'error');
       return;
     }
     setGlossary([...glossary, {
@@ -565,6 +574,21 @@ function App() {
             )}
 
             <div className="form-group">
+              <label className="form-label" htmlFor="setup-language">Ngôn ngữ gốc của sách</label>
+              <select
+                id="setup-language"
+                className="form-select"
+                value={sourceLanguage}
+                onChange={(e) => setSourceLanguage(e.target.value)}
+              >
+                {SOURCE_LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+              </select>
+              <span className="stat-sub">
+                Nhận diện được: {languageLabel(newUploadedJob.source_language)}. Hãy chọn lại nếu chưa đúng.
+              </span>
+            </div>
+
+            <div className="form-group">
               <label className="form-label" htmlFor="setup-provider">Cổng dịch (Provider)</label>
               <select
                 id="setup-provider"
@@ -635,6 +659,7 @@ function App() {
                   <span className={`tone-badge ${activeJob.tone_style}`}>
                     {TONE_LABELS[activeJob.tone_style] || activeJob.tone_style}
                   </span>
+                  <span className="header-subtitle">{languageLabel(activeJob.source_language)} → Tiếng Việt</span>
                   <span className="header-subtitle">#{activeJob.id.slice(0, 8)}</span>
                 </div>
               </div>
@@ -653,6 +678,17 @@ function App() {
                     className="btn btn-primary"
                   >
                     <Download size={16} /> Tải PDF
+                  </a>
+                )}
+                {activeStatus.done && (
+                  <a
+                    href={api.getEpubDownloadUrl(activeJobId)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-primary"
+                    title="Bản EPUB cho điện thoại và máy đọc sách, có mục lục chương"
+                  >
+                    <Download size={16} /> Tải EPUB
                   </a>
                 )}
                 {activeStatus.done && (
@@ -733,6 +769,8 @@ function App() {
                 setTranslatorProvider={handleProviderChange}
                 translatorModel={translatorModel}
                 setTranslatorModel={setTranslatorModel}
+                sourceLanguage={sourceLanguage}
+                setSourceLanguage={setSourceLanguage}
                 onStart={handleStartTranslate}
                 onPause={handlePauseTranslate}
                 onResetClick={() => setShowResetModal(true)}
@@ -758,6 +796,7 @@ function App() {
               />
 
               <BilingualReader
+                sourceLanguage={activeJob.source_language || 'en'}
                 chunks={chunks}
                 loadingChunks={loadingChunks}
                 searchQuery={searchQuery}
@@ -794,7 +833,7 @@ function App() {
             <>
               <p><strong>{displayName(deleteTarget)}</strong></p>
               <p>
-                Bản dịch, bảng từ vựng, file PDF gốc đã tải lên và file PDF/HTML bản dịch sẽ bị xóa khỏi máy.
+                Bản dịch, bảng từ vựng, file gốc đã tải lên và file PDF/EPUB/HTML bản dịch sẽ bị xóa khỏi máy.
                 Thao tác này <strong>không thể hoàn tác</strong>.
               </p>
             </>

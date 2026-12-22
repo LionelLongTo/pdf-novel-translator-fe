@@ -32,9 +32,9 @@ export const api = {
   },
 
   /**
-   * Tải lên một tệp tin PDF để dịch thuật
+   * Tải lên một tệp tin PDF hoặc EPUB để dịch thuật
    */
-  async uploadPdf(file) {
+  async uploadBook(file) {
     const formData = new FormData();
     formData.append('file', file);
 
@@ -44,7 +44,7 @@ export const api = {
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.detail || 'Lỗi khi tải tệp PDF lên.');
+      throw new Error(errData.detail || 'Lỗi khi tải tệp lên.');
     }
     return res.json();
   },
@@ -200,7 +200,7 @@ export const api = {
   },
 
   /**
-   * Xóa hẳn một cuốn sách (bản dịch, bảng từ vựng, file PDF gốc và file kết quả)
+   * Xóa hẳn một cuốn sách (bản dịch, bảng từ vựng, file gốc và file kết quả)
    */
   async deleteJob(jobId) {
     const res = await fetch(`${API_BASE_URL}/translate/${jobId}`, { method: 'DELETE' });
@@ -216,6 +216,13 @@ export const api = {
    */
   getPdfDownloadUrl(jobId, force = false) {
     return `${API_BASE_URL}/translate/${jobId}/download/pdf${force ? '?force=true' : ''}`;
+  },
+
+  /**
+   * Trả về đường dẫn tải EPUB (backend luôn dựng mới từ bản dịch hiện tại)
+   */
+  getEpubDownloadUrl(jobId) {
+    return `${API_BASE_URL}/translate/${jobId}/download/epub`;
   },
 
   /**
