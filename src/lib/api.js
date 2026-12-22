@@ -20,6 +20,19 @@ export const api = {
   }),
   resetPhoneKey: () => phoneRequest('/reset-key', { method: 'POST' }),
 
+  // Cách xếp tủ sách: { tiers: [{ id, name, books: [mã sách] }] | null }
+  async getShelf() {
+    const res = await fetch(`${API_BASE_URL}/shelf`);
+    if (!res.ok) throw new Error('Không tải được cách xếp tủ sách.');
+    return res.json();
+  },
+  async saveShelf(tiers) {
+    const res = await fetch(`${API_BASE_URL}/shelf`, {
+      method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tiers })
+    });
+    if (!res.ok) throw new Error('Không lưu được cách xếp tủ sách.');
+  },
+
   // Vị trí đọc dùng chung giữa các thiết bị: { index, percent, device, updated_at } hoặc null
   async getPosition(jobId) {
     const res = await fetch(`${API_BASE_URL}/translate/${jobId}/position`);
@@ -243,6 +256,27 @@ export const api = {
       throw new Error(errData.detail || 'Không thể xóa tài liệu.');
     }
     return res.json();
+  },
+
+  /**
+   * Sửa tên sách và tác giả (ô bỏ trống = tự nhận lại từ file gốc)
+   */
+  async updateDetails(jobId, { title, author }) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}/details`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, author }),
+    });
+    if (res.status === 404 || res.status === 405) throw new Error('Hãy tắt rồi mở lại NovelTrans để dùng tính năng này.');
+    if (!res.ok) throw new Error('Không lưu được tên sách.');
+    return res.json();
+  },
+
+  /**
+   * Trả về đường dẫn ảnh bìa thu nhỏ
+   */
+  getCoverUrl(jobId) {
+    return `${API_BASE_URL}/translate/${jobId}/cover`;
   },
 
   /**
