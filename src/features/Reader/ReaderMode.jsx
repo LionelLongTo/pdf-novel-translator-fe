@@ -11,7 +11,8 @@ const FONT_MIN = 16;
 const FONT_MAX = 30;
 
 /**
- * Chế độ đọc truyện: chỉ bản tiếng Việt, chữ to, mục lục chương, nhớ vị trí đang đọc (lưu trong trình duyệt).
+ * Chế độ đọc truyện: chỉ bản tiếng Việt, chữ to, mục lục chương, nhớ vị trí đang đọc
+ * (lưu ở backend để đọc tiếp trên điện thoại, kèm một bản trong trình duyệt).
  */
 export function ReaderMode({ jobId, onClose }) {
   const [data, setData] = useState(null);
@@ -25,13 +26,17 @@ export function ReaderMode({ jobId, onClose }) {
   const scrollRef = useRef(null);
   const restoredRef = useRef(false);
   const saveTimer = useRef(null);
+  const syncRef = useRef({ index: null, stamp: null });  // vị trí đã lưu ở backend
+  const [otherPos, setOtherPos] = useState(null);  // vị trí mới hơn, đọc trên điện thoại
   const anchorRef = useRef(null);  // đoạn cần giữ nguyên trên màn hình khi đổi cỡ chữ
   const [showNarrator, setShowNarrator] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      setData(await api.getReader(jobId));
+      const [content, position] = await Promise.all([api.getReader(jobId), api.getPosition(jobId).catch(() => null)]);
+      if (position) syncRef.current = { index: position.index, stamp: position.updated_at };
+      setData(content);
     } catch (e) {
       setError(e.message);
     }
@@ -71,7 +76,7 @@ export function ReaderMode({ jobId, onClose }) {
   useEffect(() => {
     if (!blocks.length || restoredRef.current) return;
     restoredRef.current = true;
-    const saved = parseInt(localStorage.getItem(posKey(jobId)), 10);
+    const saved = syncRef.current.index ?? parseInt(localStorage.getItem(posKey(jobId)), 10);
     if (Number.isFinite(saved) && saved > 0) {
       requestAnimationFrame(() => scrollToBlock(Math.min(saved, blocks.length - 1)));
     }
@@ -136,9 +141,28 @@ export function ReaderMode({ jobId, onClose }) {
     setReadPct(max > 0 ? Math.round((box.scrollTop / max) * 100) : 100);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      localStorage.setItem(posKey(jobId), String(firstVisibleIndex()));
-    }, 300);
+      const index = firstVisibleIndex();
+      localStorage.setItem(posKey(jobId), String(index));
+      const sync = syncRef.current;
+      if (index === sync.index) return;
+      sync.index = index;
+      api.savePosition(jobId, index, max > 0 ? Math.min(100, Math.round((box.scrollTop / max) * 100)) : 100)
+        .then(p => { sync.stamp = p.updated_at; }, () => { sync.index = null; }); // lỗi: lần cuộn sau lưu lại
+    }, 500);
   };
+
+  // Quay lại cửa sổ này sau khi đã đọc tiếp trên điện thoại: mời nhảy tới chỗ mới
+  useEffect(() => {
+    const check = async () => {
+      const p = await api.getPosition(jobId).catch(() => null);
+      const sync = syncRef.current;
+      if (!p || p.device === 'pc' || p.updated_at === sync.stamp) return;
+      sync.stamp = p.updated_at;
+      if (Math.abs(p.index - firstVisibleIndex()) >= 2) setOtherPos(p);
+    };
+    window.addEventListener('focus', check);
+    return () => window.removeEventListener('focus', check);
+  }, [jobId]);
 
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -242,6 +266,15 @@ export function ReaderMode({ jobId, onClose }) {
           )}
         </div>
       </div>
+
+      {otherPos && (
+        <div className="reader-jump" role="status">
+          <button onClick={() => { scrollToBlock(Math.min(otherPos.index, blocks.length - 1)); setOtherPos(null); }}>
+            Đọc tiếp chỗ đang đọc trên điện thoại ({otherPos.percent}%)
+          </button>
+          <button onClick={() => setOtherPos(null)} aria-label="Bỏ qua"><X size={16} /></button>
+        </div>
+      )}
 
       {narratorActive && (
         <div className="narrator-bar" role="region" aria-label="Điều khiển giọng đọc">

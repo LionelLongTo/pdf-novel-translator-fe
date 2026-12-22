@@ -1,5 +1,5 @@
 import React from 'react';
-import { Upload, Trash2, Minus, Plus, Bell, BellOff, BellRing } from 'lucide-react';
+import { Upload, Trash2, Minus, Plus, Bell, BellOff, BellRing, Smartphone } from 'lucide-react';
 import { getStatusInfo, displayName, formatEta } from '../../lib/status';
 
 export function BookList({
@@ -13,7 +13,8 @@ export function BookList({
   queue,
   onChangeConcurrency,
   notifyState,
-  onEnableNotify
+  onEnableNotify,
+  onOpenPhone
 }) {
   const queuedCount = jobs.filter(j => j.status === 'queued').length;
 
@@ -55,6 +56,9 @@ export function BookList({
               : notifyState === 'denied' ? 'Thông báo đang bị chặn'
               : notifyState === 'unsupported' ? 'Không hỗ trợ thông báo'
               : 'Bật thông báo khi dịch xong'}
+          </button>
+          <button className="notify-btn" onClick={onOpenPhone}>
+            <Smartphone size={14} /> Đọc trên điện thoại
           </button>
         </div>
       )}

@@ -3,7 +3,36 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api'
 /**
  * NovelTrans API service client
  */
+const phoneRequest = async (path = '', options) => {
+  const res = await fetch(`${API_BASE_URL}/phone${path}`, options).catch(() => {
+    throw new Error('Chưa kết nối được máy chủ của app (backend).');
+  });
+  if (res.status === 404) throw new Error('Hãy tắt rồi mở lại NovelTrans để dùng tính năng này.');
+  if (!res.ok) throw new Error('Không bật được tính năng đọc trên điện thoại.');
+  return res.json();
+};
+
 export const api = {
+  // Trang đọc trên điện thoại: { enabled, running, error, addresses: [{ url, qr }] }
+  getPhone: () => phoneRequest(),
+  setPhone: (enabled) => phoneRequest('', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled })
+  }),
+  resetPhoneKey: () => phoneRequest('/reset-key', { method: 'POST' }),
+
+  // Vị trí đọc dùng chung giữa các thiết bị: { index, percent, device, updated_at } hoặc null
+  async getPosition(jobId) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}/position`);
+    return res.ok ? res.json() : null;
+  },
+  async savePosition(jobId, index, percent) {
+    const res = await fetch(`${API_BASE_URL}/translate/${jobId}/position`, {
+      method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ index, percent })
+    });
+    if (!res.ok) throw new Error('Không lưu được vị trí đọc.');
+    return res.json();
+  },
+
   /**
    * Lấy danh sách tất cả các Job dịch thuật
    */

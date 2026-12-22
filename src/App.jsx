@@ -16,6 +16,7 @@ import { DragDropUpload } from './components/DragDropUpload';
 import { EmptyState } from './components/EmptyState';
 import { ResetModal } from './components/ResetModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import { PhoneModal } from './components/PhoneModal';
 import { Toast } from './components/Toast';
 import { BookList } from './features/Dashboard/BookList';
 import { TranslationControl } from './features/Translation/TranslationControl';
@@ -54,6 +55,7 @@ function App() {
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
   const [showReader, setShowReader] = useState(false);
+  const [showPhone, setShowPhone] = useState(false);
   const [queue, setQueue] = useState(null);
   const [notifyState, setNotifyState] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
@@ -521,6 +523,7 @@ function App() {
           onChangeConcurrency={handleChangeConcurrency}
           notifyState={notifyState}
           onEnableNotify={handleEnableNotify}
+          onOpenPhone={() => setShowPhone(true)}
         />
       </aside>
 
@@ -843,6 +846,8 @@ function App() {
       {showReader && activeJobId && (
         <ReaderMode jobId={activeJobId} onClose={() => setShowReader(false)} />
       )}
+
+      {showPhone && <PhoneModal onClose={() => setShowPhone(false)} />}
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
