@@ -1,9 +1,14 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { X, List, Minus, Plus, RefreshCw, BookOpen, Headphones, Play, Pause, SkipBack, SkipForward, Square, Moon } from 'lucide-react';
+import { X, List, Minus, Plus, RefreshCw, BookOpen, Headphones, Play, Pause, SkipBack, SkipForward, Square, Moon, LampDesk } from 'lucide-react';
 import { api } from '../../lib/api';
 import { renderInline } from '../../lib/markup';
 import { useNarrator } from './useNarrator';
 import { NarratorPanel } from './NarratorPanel';
+import { useAmbience } from './useAmbience';
+import { useBookMusic } from './useBookMusic';
+import { AmbiencePanel } from './AmbiencePanel';
+import { NightScene } from './NightScene';
+import { MusicDock } from './MusicDock';
 
 const FONT_KEY = 'nt-reader-font';
 const posKey = (jobId) => `nt-reader-pos-${jobId}`;
@@ -29,7 +34,9 @@ export function ReaderMode({ jobId, onClose }) {
   const syncRef = useRef({ index: null, stamp: null });  // vị trí đã lưu ở backend
   const [otherPos, setOtherPos] = useState(null);  // vị trí mới hơn, đọc trên điện thoại
   const anchorRef = useRef(null);  // đoạn cần giữ nguyên trên màn hình khi đổi cỡ chữ
-  const [showNarrator, setShowNarrator] = useState(false);
+  const [panel, setPanel] = useState(null); // bảng đang mở bên phải: 'narrator' | 'ambience'
+  const showNarrator = panel === 'narrator';
+  const togglePanel = (name) => setPanel(p => (p === name ? null : name));
 
   const load = useCallback(async () => {
     setError(null);
@@ -50,6 +57,11 @@ export function ReaderMode({ jobId, onClose }) {
   const blocks = useMemo(() => data?.blocks || [], [data]);
   const narrator = useNarrator({ blocks, jobId, title: data?.title });
   const narratorActive = narrator.status !== 'idle';
+  const speaking = narrator.status === 'playing' || narrator.status === 'loading';
+  const { settings: ambience, update: setAmbience } = useAmbience(speaking);
+  const setMusicOn = useCallback((musicOn) => setAmbience({ musicOn }), [setAmbience]);
+  const music = useBookMusic({ jobId, autoPlay: ambience.musicOn, onPlayingChange: setMusicOn });
+  const ambienceOn = ambience.lamp || ambience.rain || ambience.fire || !!music.track;
   const chapters = useMemo(
     () => blocks.map((b, i) => ({ ...b, index: i })).filter(b => b.type === 'h'),
     [blocks]
@@ -124,9 +136,10 @@ export function ReaderMode({ jobId, onClose }) {
     const onKey = (e) => {
       if (e.key === 'Escape') {
         if (showToc) setShowToc(false);
-        else if (showNarrator) setShowNarrator(false);
+        else if (panel) setPanel(null);
         else onClose();
       }
+      if (e.target.closest?.('input, textarea')) return;
       if (e.key === '[') changeFont(-1);
       if (e.key === ']') changeFont(1);
     };
@@ -186,7 +199,10 @@ export function ReaderMode({ jobId, onClose }) {
   const sleepLeft = narrator.sleepEndsAt ? Math.max(0, Math.round((narrator.sleepEndsAt - Date.now()) / 60000)) : 0;
 
   return (
-    <div className="reader-mode" role="dialog" aria-modal="true" aria-label="Chế độ đọc truyện">
+    <div
+      className={`reader-mode ${ambience.lamp ? 'is-night' : ''} ${music.track ? 'has-music' : ''}`}
+      style={{ '--glow': ambience.glow / 100 }}
+      role="dialog" aria-modal="true" aria-label="Chế độ đọc truyện">
       <header className="reader-bar">
         <button className="reader-icon-btn" onClick={() => setShowToc(v => !v)} aria-label="Mục lục" title="Mục lục" disabled={!chapters.length}>
           <List size={18} />
@@ -198,10 +214,17 @@ export function ReaderMode({ jobId, onClose }) {
         <div className="reader-controls">
           <button
             className={`reader-icon-btn ${showNarrator || narratorActive ? 'is-on' : ''}`}
-            onClick={() => setShowNarrator(v => !v)}
+            onClick={() => togglePanel('narrator')}
             aria-label="Giọng đọc truyện" title="Nghe truyện" disabled={!blocks.length}
           >
             <Headphones size={17} />
+          </button>
+          <button
+            className={`reader-icon-btn ${panel === 'ambience' || ambienceOn ? 'is-on' : ''}`}
+            onClick={() => togglePanel('ambience')}
+            aria-label="Không khí đọc: đèn, mưa, lò sưởi, nhạc" title="Không khí đọc: đèn, mưa, lò sưởi, nhạc"
+          >
+            <LampDesk size={17} />
           </button>
           <span className="reader-pct">{readPct}%</span>
           <button className="reader-icon-btn" onClick={() => changeFont(-1)} disabled={fontSize <= FONT_MIN} aria-label="Giảm cỡ chữ" title="Giảm cỡ chữ ([)">
@@ -233,8 +256,25 @@ export function ReaderMode({ jobId, onClose }) {
         {showNarrator && (
           <NarratorPanel
             narrator={narrator}
-            onClose={() => setShowNarrator(false)}
+            onClose={() => setPanel(null)}
             onReadFromView={() => narrator.playFrom(firstVisibleIndex())}
+          />
+        )}
+
+        {panel === 'ambience' && (
+          <AmbiencePanel settings={ambience} update={setAmbience} book={music} onClose={() => setPanel(null)} />
+        )}
+
+        {ambience.lamp && <NightScene rain={ambience.rain} fire={ambience.fire} />}
+
+        {music.track && (
+          <MusicDock
+            track={music.track}
+            count={music.count}
+            volume={speaking ? Math.round(ambience.musicVolume * 0.35) : ambience.musicVolume}
+            onStep={music.step}
+            onClose={music.stop}
+            onError={message => { music.stop(); music.setError(message); setPanel('ambience'); }}
           />
         )}
 

@@ -12,7 +12,22 @@ const phoneRequest = async (path = '', options) => {
   return res.json();
 };
 
+const musicRequest = async (jobId, options) => {
+  const res = await fetch(`${API_BASE_URL}/music/${jobId}`, options).catch(() => {
+    throw new Error('Chưa kết nối được máy chủ của app (backend).');
+  });
+  if (res.status === 404) throw new Error('Hãy tắt rồi mở lại NovelTrans để dùng tính năng chọn nhạc.');
+  if (!res.ok) throw new Error('Không chọn được nhạc. Hãy thử lại.');
+  return res.json();
+};
+
 export const api = {
+  // Nhạc agent chọn cho cuốn sách: { picking, error, music: { agent, mood, tracks: [{ id, title, channel, why }] } }
+  getMusic: (jobId) => musicRequest(jobId),
+  pickMusic: (jobId, agent, wish) => musicRequest(jobId, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent, wish })
+  }),
+
   // Trang đọc trên điện thoại: { enabled, running, error, addresses: [{ url, qr }] }
   getPhone: () => phoneRequest(),
   setPhone: (enabled) => phoneRequest('', {
