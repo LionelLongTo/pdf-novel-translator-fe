@@ -52,7 +52,6 @@ export function TopBar({ onHome, queue, onChangeConcurrency, notifyState, onEnab
           <button className="btn btn-add" onClick={onAddBook}><Upload size={17} /> Thêm sách mới</button>
         </div>
       </div>
-      <div className="brand-stripes" aria-hidden="true"><span /><span /><span /></div>
     </header>
   );
 }

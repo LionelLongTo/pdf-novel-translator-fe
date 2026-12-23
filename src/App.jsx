@@ -1,21 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import {
-  ArrowLeft,
-  Download,
-  Pencil,
-  Play,
-  RefreshCw,
-  Sparkles,
-  FileDown,
-  Trash2,
-  Wand2,
-  BookOpen
-} from 'lucide-react';
+import { ArrowLeft, Play, RefreshCw } from 'lucide-react';
 import { api } from './lib/api';
-import { getStatusInfo, displayName, formatEta, TONE_LABELS, PROVIDER_LABELS } from './lib/status';
+import { getStatusInfo, displayName, formatEta, PROVIDER_LABELS } from './lib/status';
 import { useJobStatus } from './hooks/useJobStatus';
 import { DragDropUpload } from './components/DragDropUpload';
-import { EmptyState } from './components/EmptyState';
+import { AddBookGuide } from './components/AddBookGuide';
 import { ResetModal } from './components/ResetModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { PhoneModal } from './components/PhoneModal';
@@ -28,6 +17,8 @@ import { GlossaryEditor } from './features/Glossary/GlossaryEditor';
 import { ProviderModelFields } from './components/ProviderModelFields';
 import { resolveModel, estimateCost } from './lib/models';
 import { SOURCE_LANGUAGES, languageLabel } from './lib/languages';
+import { BookPage } from './features/Book/BookPage';
+import { OpenBook } from './features/Book/OpenBook';
 import { BilingualReader } from './features/Reader/BilingualReader';
 import { ReaderMode } from './features/Reader/ReaderMode';
 
@@ -58,7 +49,8 @@ function App() {
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
-  const [readerJobId, setReaderJobId] = useState(null); // cuốn đang mở ở chế độ đọc
+  const [reader, setReader] = useState(null); // cuốn đang mở ở chế độ đọc: { jobId, index?, panel? }
+  const [readVersion, setReadVersion] = useState(0); // tăng mỗi lần đóng chế độ đọc, để trang chi tiết lấy lại chỗ đang đọc
   const [addingBook, setAddingBook] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [savingDetails, setSavingDetails] = useState(false);
@@ -309,10 +301,12 @@ function App() {
     fetchJobs(true);
   };
 
+  const openReader = (jobId, start = {}) => setReader({ jobId, ...start });
+
   // Đóng chế độ đọc: cập nhật lại phần trăm đã đọc trên kệ (vị trí được lưu ngay khi đóng)
   const handleCloseReader = () => {
-    setReaderJobId(null);
-    setTimeout(() => fetchJobs(true), 500);
+    setReader(null);
+    setTimeout(() => { fetchJobs(true); setReadVersion(v => v + 1); }, 500);
   };
 
   const handleSaveDetails = async (details) => {
@@ -537,16 +531,6 @@ function App() {
     }
   };
 
-  // Helper format thời gian ước lượng
-  const formatDuration = (seconds) => {
-    if (!seconds || seconds <= 0) return '0s';
-    const hrs = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    if (hrs > 0) return `${hrs}h ${mins}m`;
-    return `${mins}m ${secs}s`;
-  };
-
   const activeStatus = getStatusInfo(activeJob);
 
   // Ước tính thời gian dịch theo tốc độ đo được của provider/model đang chọn (nếu đã có số liệu)
@@ -578,7 +562,7 @@ function App() {
           loading={loadingJobs}
           error={jobsError}
           queue={queue}
-          onRead={setReaderJobId}
+          onRead={openReader}
           onOpen={handleSelectJob}
           onEdit={setEditTarget}
         />
@@ -586,123 +570,125 @@ function App() {
 
       {/* Thêm sách mới hoặc chi tiết một cuốn */}
       {view !== 'shelf' && (
-      <main className="main-content">
+      <main className="main-content desk">
         {jobs.length > 0 && (
           <button className="back-link" onClick={handleGoHome}><ArrowLeft size={17} /> Về kệ sách</button>
         )}
 
         {/* Trường hợp 1: Chưa chọn sách và chưa upload gì mới -> Drag & Drop */}
         {!activeJobId && !newUploadedJob && (
-          <EmptyState>
-            <DragDropUpload
-              onUploadStart={handleUploadStart}
-              onUploadSuccess={handleUploadSuccess}
-              onUploadError={handleUploadError}
-              uploading={uploading}
-              error={uploadError}
-            />
-          </EmptyState>
+          <OpenBook
+            label="Thêm sách mới"
+            left={
+              <DragDropUpload
+                onUploadStart={handleUploadStart}
+                onUploadSuccess={handleUploadSuccess}
+                onUploadError={handleUploadError}
+                uploading={uploading}
+                error={uploadError}
+              />
+            }
+            right={<AddBookGuide />}
+          />
         )}
 
         {/* Trường hợp 2: Vừa upload sách mới xong -> Cấu hình ban đầu */}
         {!activeJobId && newUploadedJob && (
-          <div className="glass-card setup-card">
-            <div className="card-title-bar">
-              <h2 className="card-title"><Sparkles size={22} /> Khởi tạo bản dịch mới</h2>
-            </div>
-
-            <p className="setup-filename" title={newUploadedJob.filename}>{newUploadedJob.filename}</p>
-            <div className="stats-grid stats-grid-3">
-              <div className="stat-card">
-                <span className="stat-label">Tổng số trang</span>
-                <span className="stat-value">{newUploadedJob.total_pages}</span>
+          <OpenBook
+            label="Chuẩn bị dịch"
+            left={
+              <div className="setup-facts">
+                <h1 className="book-name is-medium" title={newUploadedJob.filename}>{displayName(newUploadedJob).replace(/\.(pdf|epub)$/i, '')}</h1>
+                <div className="book-ornament" aria-hidden="true"><i /></div>
+                <dl>
+                  <dt>Độ dài</dt>
+                  <dd>{newUploadedJob.total_pages.toLocaleString('vi-VN')} trang</dd>
+                  <dt>Thời gian dịch</dt>
+                  <dd>
+                    {providerSpeed
+                      ? formatEta(newUploadedJob.total_pages * providerSpeed)
+                      : formatEta(newUploadedJob.estimated_time)}
+                    <small>
+                      {providerSpeed
+                        ? `Theo tốc độ thực tế của ${providerLabel}`
+                        : 'Ước lượng, cổng dịch này chưa có số liệu tốc độ'}
+                    </small>
+                  </dd>
+                  <dt>Chi phí</dt>
+                  <dd>{setupCost.value}<small>{setupCost.note}</small></dd>
+                </dl>
+                {queue && queue.running >= queue.max_concurrent && (
+                  <div className="alert alert-warning">
+                    <span>Đang dịch {queue.running}/{queue.max_concurrent} cuốn. Sách này sẽ vào hàng đợi và tự bắt đầu khi có chỗ trống.</span>
+                  </div>
+                )}
               </div>
-              <div className="stat-card">
-                <span className="stat-label">Ước lượng chi phí</span>
-                <span className="stat-value">{setupCost.value}</span>
-                <span className="stat-sub">{setupCost.note}</span>
+            }
+            right={
+              <div className="setup-form">
+                <div className="form-group">
+                  <label className="form-label" htmlFor="setup-language">Ngôn ngữ gốc của sách</label>
+                  <select
+                    id="setup-language"
+                    className="form-select"
+                    value={sourceLanguage}
+                    onChange={(e) => setSourceLanguage(e.target.value)}
+                  >
+                    {SOURCE_LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+                  </select>
+                  <span className="stat-sub">
+                    Nhận diện được: {languageLabel(newUploadedJob.source_language)}. Hãy chọn lại nếu chưa đúng.
+                  </span>
+                </div>
+
+                <ProviderModelFields
+                  idPrefix="setup"
+                  provider={translatorProvider}
+                  model={selectedModel}
+                  envDefaults={queue?.default_models}
+                  onProviderChange={setTranslatorProvider}
+                  onModelChange={setTranslatorModel}
+                />
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="setup-tone">Phong cách / Văn phong dịch</label>
+                  <select
+                    id="setup-tone"
+                    className="form-select"
+                    value={toneStyle}
+                    onChange={(e) => setToneStyle(e.target.value)}
+                  >
+                    <option value="literary">Văn học mềm mại (Literary)</option>
+                    <option value="detective">Ly kỳ, trinh thám (Detective)</option>
+                    <option value="modern">Hiện đại, đời thường (Modern)</option>
+                    <option value="classic">Cổ điển, trang trọng (Classic)</option>
+                    <option value="horror">Kinh dị, giật gân (Horror - Stephen King, Jeremy Bates)</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="setup-notes">Lưu ý xưng hô & Hướng dẫn dịch thuật bổ sung</label>
+                  <textarea
+                    id="setup-notes"
+                    className="form-textarea"
+                    rows="4"
+                    placeholder="Ví dụ: Nhân vật chính nam tên Arthur gọi Lily là 'em' xưng 'tôi'. Cách hành văn mượt mà tự nhiên, không bị Convert..."
+                    value={customInstructions}
+                    onChange={(e) => setCustomInstructions(e.target.value)}
+                  />
+                </div>
+
+                <div className="action-buttons">
+                  <button className="btn btn-primary" onClick={handleStartTranslate}>
+                    <Play size={16} /> Bắt đầu dịch ngay
+                  </button>
+                  <button className="btn btn-secondary" onClick={handleGoHome}>
+                    Hủy bỏ
+                  </button>
+                </div>
               </div>
-              <div className="stat-card">
-                <span className="stat-label">Ước tính thời gian</span>
-                <span className="stat-value">
-                  {providerSpeed
-                    ? formatEta(newUploadedJob.total_pages * providerSpeed)
-                    : formatDuration(newUploadedJob.estimated_time)}
-                </span>
-                <span className="stat-sub">
-                  {providerSpeed
-                    ? `Theo tốc độ thực tế của ${providerLabel} (${providerSpeed.toFixed(1)} giây/trang)`
-                    : 'Ước lượng sơ bộ, chưa có số liệu tốc độ của cổng dịch này'}
-                </span>
-              </div>
-            </div>
-            {queue && queue.running >= queue.max_concurrent && (
-              <div className="alert alert-warning">
-                <span>Đang dịch {queue.running}/{queue.max_concurrent} cuốn. Sách này sẽ vào hàng đợi và tự bắt đầu khi có chỗ trống.</span>
-              </div>
-            )}
-
-            <div className="form-group">
-              <label className="form-label" htmlFor="setup-language">Ngôn ngữ gốc của sách</label>
-              <select
-                id="setup-language"
-                className="form-select"
-                value={sourceLanguage}
-                onChange={(e) => setSourceLanguage(e.target.value)}
-              >
-                {SOURCE_LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-              </select>
-              <span className="stat-sub">
-                Nhận diện được: {languageLabel(newUploadedJob.source_language)}. Hãy chọn lại nếu chưa đúng.
-              </span>
-            </div>
-
-            <ProviderModelFields
-              idPrefix="setup"
-              provider={translatorProvider}
-              model={selectedModel}
-              envDefaults={queue?.default_models}
-              onProviderChange={setTranslatorProvider}
-              onModelChange={setTranslatorModel}
-            />
-
-            <div className="form-group">
-              <label className="form-label" htmlFor="setup-tone">Phong cách / Văn phong dịch</label>
-              <select
-                id="setup-tone"
-                className="form-select"
-                value={toneStyle}
-                onChange={(e) => setToneStyle(e.target.value)}
-              >
-                <option value="literary">Văn học mềm mại (Literary)</option>
-                <option value="detective">Ly kỳ, trinh thám (Detective)</option>
-                <option value="modern">Hiện đại, đời thường (Modern)</option>
-                <option value="classic">Cổ điển, trang trọng (Classic)</option>
-                <option value="horror">Kinh dị, giật gân (Horror - Stephen King, Jeremy Bates)</option>
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label" htmlFor="setup-notes">Lưu ý xưng hô & Hướng dẫn dịch thuật bổ sung</label>
-              <textarea
-                id="setup-notes"
-                className="form-textarea"
-                rows="4"
-                placeholder="Ví dụ: Nhân vật chính nam tên Arthur gọi Lily là 'em' xưng 'tôi'. Cách hành văn mượt mà tự nhiên, không bị Convert..."
-                value={customInstructions}
-                onChange={(e) => setCustomInstructions(e.target.value)}
-              />
-            </div>
-
-            <div className="action-buttons">
-              <button className="btn btn-primary" onClick={handleStartTranslate}>
-                <Play size={16} /> Bắt đầu dịch ngay
-              </button>
-              <button className="btn btn-secondary" onClick={handleGoHome}>
-                Hủy bỏ
-              </button>
-            </div>
-          </div>
+            }
+          />
         )}
 
         {/* Trường hợp 3: Đã chọn sách -> Dashboard chính */}
@@ -711,167 +697,72 @@ function App() {
         )}
 
         {activeJobId && activeJob && (
-          <>
-            {/* Header trên */}
-            <div className="top-header">
-              <div className="header-title-section">
-                <h1 className="header-title" title={activeJob.filename}>{displayName(activeJob)}</h1>
-                {activeJob.author && <p className="header-author">{activeJob.author}</p>}
-                <div className="header-meta">
-                  <span className={`status-chip tone-${activeStatus.tone}`}>{activeStatus.label}</span>
-                  <span className={`tone-badge ${activeJob.tone_style}`}>
-                    {TONE_LABELS[activeJob.tone_style] || activeJob.tone_style}
-                  </span>
-                  <span className="header-subtitle">{languageLabel(activeJob.source_language)} → Tiếng Việt</span>
-                  <span className="header-subtitle">#{activeJob.id.slice(0, 8)}</span>
-                </div>
-              </div>
-
-              <div className="header-actions">
-                <button className="btn btn-secondary" onClick={() => setEditTarget(activeJob)}>
-                  <Pencil size={15} /> Sửa tên
-                </button>
-                {activeJob.progress > 0 && (
-                  <button className="btn btn-secondary" onClick={() => setReaderJobId(activeJobId)}>
-                    <BookOpen size={16} /> Đọc truyện
-                  </button>
-                )}
-                {activeJob.has_pdf && (
-                  <a
-                    href={api.getPdfDownloadUrl(activeJobId)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-primary"
-                  >
-                    <Download size={16} /> Tải PDF
-                  </a>
-                )}
-                {activeStatus.done && (
-                  <a
-                    href={api.getEpubDownloadUrl(activeJobId)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-primary"
-                    title="Bản EPUB cho điện thoại và máy đọc sách, có mục lục chương"
-                  >
-                    <Download size={16} /> Tải EPUB
-                  </a>
-                )}
-                {activeStatus.done && (
-                  <a
-                    href={api.getPdfDownloadUrl(activeJobId, true)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-secondary"
-                    title="Dựng lại PDF với định dạng mới nhất (mất khoảng 10–20 giây) rồi tải về"
-                    onClick={() => {
-                      showToast('Đang tạo lại PDF với định dạng mới nhất, file sẽ tự tải về sau ít giây...', 'info');
-                      setTimeout(() => fetchJobs(true), 20000);
-                    }}
-                  >
-                    <Wand2 size={16} /> Tạo lại PDF
-                  </a>
-                )}
-                {activeJob.has_html && (
-                  <a
-                    href={api.getHtmlDownloadUrl(activeJobId)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-secondary"
-                  >
-                    <FileDown size={16} /> HTML
-                  </a>
-                )}
-                <button
-                  className="btn btn-ghost-danger"
-                  onClick={() => setDeleteTarget(activeJob)}
-                  disabled={activeStatus.running}
-                  title={activeStatus.running ? 'Đang dịch, hãy tạm dừng trước khi xóa' : 'Xóa cuốn sách này'}
-                >
-                  <Trash2 size={16} /> Xóa
-                </button>
-              </div>
-            </div>
-
-            {/* Các thông số thống kê hàng đầu */}
-            <div className="stats-grid">
-              <div className="stat-card">
-                <span className="stat-label">Trạng thái</span>
-                <span className={`stat-value stat-status tone-${activeStatus.tone}`}>{activeStatus.label}</span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">Tiến trình</span>
-                <span className="stat-value">{Math.round(activeJob.progress)}%</span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">Trang hiện tại / Tổng</span>
-                <span className="stat-value">{activeJob.current_page} / {activeJob.total_pages}</span>
-              </div>
-              <div className="stat-card">
-                <span className="stat-label">Thời gian còn lại</span>
-                <span className="stat-value">
-                  {activeStatus.done ? 'Xong' : formatEta(activeJob.eta_seconds) || '—'}
-                </span>
-                <span className="stat-sub">
-                  {activeStatus.done
-                    ? `${activeJob.total_words.toLocaleString('vi-VN')} từ`
-                    : activeJob.sec_per_page
-                      ? `${activeJob.sec_per_page.toFixed(1)} giây/trang${activeStatus.queued ? ' · khi bắt đầu dịch' : ''}`
-                      : 'Chưa có số liệu tốc độ'}
-                </span>
-              </div>
-            </div>
-
-            {/* Bố cục Grid Dashboard 2 cột */}
-            <div className="dashboard-grid">
-              <TranslationControl
-                activeJob={activeJob}
-                statusInfo={activeStatus}
-                toneStyle={toneStyle}
-                setToneStyle={setToneStyle}
-                customInstructions={customInstructions}
-                setCustomInstructions={setCustomInstructions}
-                translatorProvider={translatorProvider}
-                setTranslatorProvider={setTranslatorProvider}
-                translatorModel={selectedModel}
-                envDefaults={queue?.default_models}
-                setTranslatorModel={setTranslatorModel}
-                sourceLanguage={sourceLanguage}
-                setSourceLanguage={setSourceLanguage}
-                onStart={handleStartTranslate}
-                onPause={handlePauseTranslate}
-                onResetClick={() => setShowResetModal(true)}
-              />
-
-              <GlossaryEditor
-                activeJob={activeJob}
-                glossary={glossary}
-                loadingGlossary={loadingGlossary}
-                scanLoading={scanLoading}
-                scanMessage={scanMessage}
-                savingGlossary={savingGlossary}
-                newTermEn={newTermEn}
-                setNewTermEn={setNewTermEn}
-                newTermVi={newTermVi}
-                setNewTermVi={setNewTermVi}
-                newTermDesc={newTermDesc}
-                setNewTermDesc={setNewTermDesc}
-                onScan={handleScanGlossary}
-                onAdd={handleAddGlossaryItem}
-                onRemove={handleRemoveGlossaryItem}
-                onSave={handleSaveGlossary}
-              />
-
-              <BilingualReader
-                sourceLanguage={activeJob.source_language || 'en'}
-                chunks={chunks}
-                loadingChunks={loadingChunks}
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-                onRefresh={() => fetchChunks(activeJobId)}
-              />
-            </div>
-          </>
+            <BookPage
+              key={activeJobId}
+              job={activeJob}
+              status={activeStatus}
+              version={readVersion}
+              terms={glossary.length}
+              onRead={(start) => openReader(activeJobId, start)}
+              onStart={handleStartTranslate}
+              onPause={handlePauseTranslate}
+              onEdit={() => setEditTarget(activeJob)}
+              onDelete={() => setDeleteTarget(activeJob)}
+              onRebuild={() => {
+                showToast('Đang tạo lại PDF, file sẽ tự tải về sau ít giây.', 'info');
+                setTimeout(() => fetchJobs(true), 20000);
+              }}
+              settings={
+                <TranslationControl
+                  activeJob={activeJob}
+                  statusInfo={activeStatus}
+                  toneStyle={toneStyle}
+                  setToneStyle={setToneStyle}
+                  customInstructions={customInstructions}
+                  setCustomInstructions={setCustomInstructions}
+                  translatorProvider={translatorProvider}
+                  setTranslatorProvider={setTranslatorProvider}
+                  translatorModel={selectedModel}
+                  envDefaults={queue?.default_models}
+                  setTranslatorModel={setTranslatorModel}
+                  sourceLanguage={sourceLanguage}
+                  setSourceLanguage={setSourceLanguage}
+                  onStart={handleStartTranslate}
+                  onPause={handlePauseTranslate}
+                  onResetClick={() => setShowResetModal(true)}
+                />
+              }
+              glossary={
+                <GlossaryEditor
+                  activeJob={activeJob}
+                  glossary={glossary}
+                  loadingGlossary={loadingGlossary}
+                  scanLoading={scanLoading}
+                  scanMessage={scanMessage}
+                  savingGlossary={savingGlossary}
+                  newTermEn={newTermEn}
+                  setNewTermEn={setNewTermEn}
+                  newTermVi={newTermVi}
+                  setNewTermVi={setNewTermVi}
+                  newTermDesc={newTermDesc}
+                  setNewTermDesc={setNewTermDesc}
+                  onScan={handleScanGlossary}
+                  onAdd={handleAddGlossaryItem}
+                  onRemove={handleRemoveGlossaryItem}
+                  onSave={handleSaveGlossary}
+                />
+              }
+              bilingual={
+                <BilingualReader
+                  sourceLanguage={activeJob.source_language || 'en'}
+                  chunks={chunks}
+                  loadingChunks={loadingChunks}
+                  searchQuery={searchQuery}
+                  setSearchQuery={setSearchQuery}
+                  onRefresh={() => fetchChunks(activeJobId)}
+                />
+              }
+            />
         )}
       </main>
       )}
@@ -918,7 +809,7 @@ function App() {
         />
       )}
 
-      {readerJobId && <ReaderMode jobId={readerJobId} onClose={handleCloseReader} />}
+      {reader && <ReaderMode jobId={reader.jobId} startIndex={reader.index} startPanel={reader.panel} onClose={handleCloseReader} />}
 
       {showPhone && <PhoneModal onClose={() => setShowPhone(false)} />}
 

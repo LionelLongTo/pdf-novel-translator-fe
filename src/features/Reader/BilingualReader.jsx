@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { BookOpen, Search, RefreshCw } from 'lucide-react';
+import { Search, RefreshCw } from 'lucide-react';
 import { renderInline } from '../../lib/markup';
 
 const PAGE_MARK = /^-+\s*(?:page|trang)\s*(\d+)\s*-+$/i;
@@ -48,7 +48,6 @@ export function BilingualReader({
     <div className="glass-card dashboard-grid-full">
       <div className="card-title-bar">
         <h2 className="card-title">
-          <BookOpen size={20} />
           Đọc song ngữ <span className="card-count">{doneCount}/{chunks.length}</span>
         </h2>
         <div className="reader-tools">

@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
+import { assignVoices, useCast } from './useCast';
 
 const SETTINGS_KEY = 'nt-narrator';
 const posKey = (jobId) => `nt-narrator-pos-${jobId}`;
+const castKey = (jobId) => `nt-cast-${jobId}`; // giọng tự chọn cho nhân vật: { bộ đọc: { tên: giọng } }
+const PIECE_MAX = 900;    // đoạn dài hơn thì tạo giọng từng khúc (backend nhận tối đa 3000 ký tự mỗi lần)
+const NANO_GAP = 160;     // giọng Nano không có khoảng lặng ở cuối: nghỉ một nhịp giữa các mẩu
 const READABLE = new Set(['p', 'h']);
 
 export const SAMPLE_TEXT =
@@ -14,6 +18,8 @@ const DEFAULT_SETTINGS = {
   rate: 1,
   deep: false,       // giọng trầm, rùng rợn: phát chậm lại và không giữ cao độ -> giọng thấp hơn
   autoScroll: true,
+  cast: false,       // phân vai: mỗi nhân vật một giọng (chỉ với VieNeu)
+  agent: 'haiku',    // agent nhận xem ai đang nói
 };
 
 const loadSettings = () => {
@@ -29,9 +35,29 @@ const cleanText = (t) => String(t || '').replace(/\*{1,2}([^*\n]+)\*{1,2}/g, '$1
 // Chia đoạn dài thành các câu cho giọng của trình duyệt (Chrome hay tự ngắt câu đọc quá dài)
 const splitSentences = (text) => (text.match(/[^.!?…]+[.!?…]*["”’)]*\s*/g) || [text]).map(s => s.trim()).filter(Boolean);
 
+// Cắt đoạn quá dài ở chỗ hết câu
+const pieces = (text) => {
+  if (text.length <= PIECE_MAX) return [text];
+  const list = [''];
+  splitSentences(text).forEach(sentence => {
+    if (list[list.length - 1] && list[list.length - 1].length + sentence.length > PIECE_MAX) list.push('');
+    list[list.length - 1] = `${list[list.length - 1]} ${sentence}`.trim();
+  });
+  return list;
+};
+
+const loadPicked = (jobId) => {
+  try {
+    return JSON.parse(localStorage.getItem(castKey(jobId)) || '{}');
+  } catch {
+    return {};
+  }
+};
+
 /**
  * Bộ đọc truyện: đọc lần lượt từng đoạn (p) và tiêu đề chương (h) của chế độ đọc.
  * - engine VieNeu: gọi backend tạo file WAV, tạo trước vài đoạn kế tiếp để không bị ngắt quãng.
+ *   Bật phân vai thì mỗi đoạn được chia thành lời dẫn và lời thoại, mỗi nhân vật một giọng.
  * - engine 'browser': dùng giọng có sẵn của trình duyệt (Web Speech API).
  */
 export function useNarrator({ blocks, jobId, title }) {
@@ -41,6 +67,12 @@ export function useNarrator({ blocks, jobId, title }) {
   const [error, setError] = useState(null);
   const [sleepEndsAt, setSleepEndsAt] = useState(null);
   const [previewing, setPreviewing] = useState(null);
+  const [engines, setEngines] = useState(null);
+  const [enginesError, setEnginesError] = useState(null);
+  const [picked, setPicked] = useState(() => loadPicked(jobId));
+  const [speaker, setSpeaker] = useState(null);     // nhân vật đang nói (phân vai)
+  const [identifying, setIdentifying] = useState(false); // đang chờ agent nhận người nói
+  const cast = useCast({ jobId, total: blocks.length });
 
   const audioRef = useRef(null);
   const previewRef = useRef(null);
@@ -49,8 +81,39 @@ export function useNarrator({ blocks, jobId, title }) {
   const abortRef = useRef(null);
   const settingsRef = useRef(settings);
   const sleepTimer = useRef(null);
+  const heldRef = useRef(false);        // tạm dừng khi chưa có tiếng: bấm phát thì đọc lại từ đầu đoạn
+  const enginesRef = useRef(null);      // Promise danh sách giọng
 
   settingsRef.current = settings;
+
+  const loadEngines = useCallback(() => {
+    if (!enginesRef.current) {
+      setEnginesError(null);
+      enginesRef.current = api.getTtsEngines().then(
+        list => { castRef.current.engines = list; setEngines(list); return list; },
+        e => { enginesRef.current = null; setEngines([]); setEnginesError(e.message); return []; }
+      );
+    }
+    return enginesRef.current;
+  }, []);
+
+  const castOn = settings.cast && settings.engine !== 'browser';
+  const voicesFor = useCallback((s, people, list, chosen) => assignVoices({
+    characters: people.characters, narrator: people.narrator, narratorVoice: s.voice,
+    voices: (list || []).find(e => e.id === s.engine)?.voices || [],
+    picked: chosen[s.engine] || {},
+  }), []);
+  const castVoices = useMemo(() => voicesFor(settings, cast, engines, picked),
+    [voicesFor, cast.characters, cast.narrator, engines, settings.engine, settings.voice, picked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const castRef = useRef();
+  castRef.current = { ...castRef.current, cast, picked };
+
+  const pickVoice = useCallback((name, voice) => setPicked(all => {
+    const engine = settingsRef.current.engine;
+    const next = { ...all, [engine]: { ...all[engine], [name]: voice } };
+    localStorage.setItem(castKey(jobId), JSON.stringify(next));
+    return next;
+  }), [jobId]);
 
   useEffect(() => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }, [settings]);
 
@@ -78,23 +141,37 @@ export function useNarrator({ blocks, jobId, title }) {
     audio.webkitPreservesPitch = !s.deep;
   };
 
-  const clipKey = (s, i) => `${s.engine}|${s.voice}|${i}`;
+  // Các mẩu cần đọc của đoạn i: [{ text, voice, who }]
+  const partsOf = useCallback((s, i) => {
+    const { cast: people, engines: list, picked: chosen } = castRef.current;
+    const segments = (s.cast && s.engine !== 'browser' && people.segmentsOf(i)) || [[null, blocks[i].text]];
+    const voices = segments.length > 1 || segments[0][0] ? voicesFor(s, people.latest.current, list, chosen) : {};
+    const parts = [];
+    segments.forEach(([who, raw]) => {
+      const text = cleanText(raw);
+      const voice = (who && voices[who]) || s.voice;
+      const last = parts[parts.length - 1];
+      if (last && (last.voice === voice || !/[\p{L}\p{N}]/u.test(text))) last.text += ` ${text}`;
+      else parts.push({ text, voice, who });
+    });
+    return parts.flatMap(p => pieces(p.text).map(text => ({ ...p, text })));
+  }, [blocks, voicesFor]);
 
-  const fetchClip = useCallback((s, i) => {
-    const key = clipKey(s, i);
+  const fetchClip = useCallback((s, i, k, part) => {
+    const key = `${s.engine}|${part.voice}|${i}|${k}`;
     if (!clipsRef.current.has(key)) {
-      const p = api.speak({ engine: s.engine, voice: s.voice, text: cleanText(blocks[i].text) });
+      const p = api.speak({ engine: s.engine, voice: part.voice, text: part.text });
       p.catch(() => clipsRef.current.delete(key));
       clipsRef.current.set(key, p);
     }
     return clipsRef.current.get(key);
-  }, [blocks]);
+  }, []);
 
   // Giải phóng các đoạn đã đọc xong để không tốn bộ nhớ
   const releaseBefore = useCallback((s, i) => {
     for (const [key, p] of clipsRef.current) {
-      const [engine, voice, idx] = key.split('|');
-      if (engine !== s.engine || voice !== s.voice || Number(idx) < i - 1) {
+      const [engine, , idx] = key.split('|');
+      if (engine !== s.engine || Number(idx) < i - 1 || Number(idx) > i + 20) {
         p.then(url => URL.revokeObjectURL(url)).catch(() => {});
         clipsRef.current.delete(key);
       }
@@ -106,6 +183,8 @@ export function useNarrator({ blocks, jobId, title }) {
     if (abortRef.current) abortRef.current.abort();
     if (audioRef.current) { audioRef.current.pause(); audioRef.current.onended = null; }
     if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
+    heldRef.current = false;
+    setIdentifying(false);
   }, []);
 
   const browserVoice = (name) =>
@@ -130,9 +209,9 @@ export function useNarrator({ blocks, jobId, title }) {
     next();
   });
 
-  const playIndex = useCallback(async (i, run) => {
+  const playIndex = useCallback(async (i, run, k = 0) => {
     const s = settingsRef.current;
-    if (i === null || i === undefined) { setStatus('idle'); setIndex(null); return; }
+    if (i === null || i === undefined) { setStatus('idle'); setIndex(null); setSpeaker(null); return; }
     setIndex(i);
     setError(null);
     localStorage.setItem(posKey(jobId), String(i));
@@ -149,18 +228,37 @@ export function useNarrator({ blocks, jobId, title }) {
       return;
     }
 
-    setStatus(prev => (prev === 'playing' ? 'playing' : 'loading'));
+    setStatus('loading');
+    if (s.cast) {
+      await loadEngines();
+      if (run !== runRef.current) return;
+      if (!castRef.current.cast.ready(i)) {
+        setSpeaker(null);
+        setIdentifying(true);
+        await castRef.current.cast.waitFor(i, s.agent);
+        if (run !== runRef.current) return;
+        setIdentifying(false);
+      }
+      castRef.current.cast.prepare(i, s.agent);
+    }
+    const parts = partsOf(s, i);
+    const part = parts[k];
+    setSpeaker(part.who);
     let url;
     try {
-      const pending = fetchClip(s, i);
-      // Tạo trước vài đoạn kế tiếp (Turbo chậm hơn nên tạo trước nhiều hơn)
-      let n = i;
-      for (let k = 0; k < (s.engine === 'vieneu-turbo' ? 3 : 2); k++) {
-        n = nextReadable(n);
-        if (n === null) break;
-        fetchClip(s, n);
+      const pending = fetchClip(s, i, k, part);
+      // Tạo trước vài mẩu kế tiếp (Turbo chậm hơn, mẩu phân vai ngắn hơn: tạo trước nhiều hơn)
+      let left = s.cast ? 6 : s.engine === 'vieneu-turbo' ? 3 : 2;
+      for (let n = i, m = k + 1, list = parts; left > 0; m++) {
+        if (m >= list.length) {
+          n = nextReadable(n);
+          if (n === null || (s.cast && !castRef.current.cast.ready(n))) break;
+          list = partsOf(s, n);
+          m = 0;
+        }
+        fetchClip(s, n, m, list[m]).catch(() => { /* báo lỗi khi đọc tới mẩu này */ });
+        left -= 1;
       }
-      setStatus('loading');
       url = await pending;
     } catch (e) {
       if (run === runRef.current) { setError(e.message); setStatus('paused'); }
@@ -171,14 +269,19 @@ export function useNarrator({ blocks, jobId, title }) {
     const audio = getAudio();
     audio.src = url;
     applyPlayback(audio, s);
-    audio.onended = () => { if (run === runRef.current) playIndex(nextReadable(i), run); };
+    audio.onended = () => {
+      if (run !== runRef.current) return;
+      if (k + 1 >= parts.length) playIndex(nextReadable(i), run);
+      else if (s.engine === 'vieneu-nano') setTimeout(() => { if (run === runRef.current) playIndex(i, run, k + 1); }, NANO_GAP);
+      else playIndex(i, run, k + 1);
+    };
     try {
       await audio.play();
       if (run === runRef.current) setStatus('playing');
     } catch (e) {
       if (run === runRef.current) { setError('Trình duyệt chặn tự phát âm thanh. Bấm phát lại.'); setStatus('paused'); }
     }
-  }, [blocks, jobId, fetchClip, nextReadable, releaseBefore]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [blocks, jobId, fetchClip, partsOf, loadEngines, nextReadable, releaseBefore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const playFrom = useCallback((i) => {
     if (i === null || i === undefined) return;
@@ -192,11 +295,15 @@ export function useNarrator({ blocks, jobId, title }) {
   const pause = useCallback(() => {
     if (settingsRef.current.engine === 'browser') {
       window.speechSynthesis.pause();
-    } else if (audioRef.current) {
+    } else if (audioRef.current && !audioRef.current.paused) {
       audioRef.current.pause();
+    } else {
+      // Đang chờ tạo giọng hoặc giữa hai mẩu: bỏ lượt này, bấm phát thì đọc lại đoạn
+      stopAll();
+      heldRef.current = true;
     }
     setStatus('paused');
-  }, []);
+  }, [stopAll]);
 
   const resume = useCallback(() => {
     if (index === null) return;
@@ -206,7 +313,7 @@ export function useNarrator({ blocks, jobId, title }) {
       return;
     }
     const audio = audioRef.current;
-    if (audio && audio.src && !error) {
+    if (audio && audio.src && !error && !heldRef.current) {
       audio.play().then(() => setStatus('playing')).catch(() => playFrom(index));
     } else {
       playFrom(index);
@@ -216,6 +323,7 @@ export function useNarrator({ blocks, jobId, title }) {
   const stop = useCallback(() => {
     stopAll();
     setStatus('idle');
+    setSpeaker(null);
     clearSleep();
   }, [stopAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -228,14 +336,15 @@ export function useNarrator({ blocks, jobId, title }) {
   }, [settings.rate, settings.deep, settings.engine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Đổi giọng / engine khi đang đọc: đọc lại đoạn hiện tại bằng giọng mới
-  const lastVoice = useRef(`${settings.engine}|${settings.voice}`);
+  const voiceKey = `${settings.engine}|${settings.voice}|${castOn}|${castOn ? JSON.stringify(picked[settings.engine]) : ''}`;
+  const lastVoice = useRef(voiceKey);
   useEffect(() => {
-    const key = `${settings.engine}|${settings.voice}`;
+    const key = voiceKey;
     if (key !== lastVoice.current) {
       lastVoice.current = key;
       if (status === 'playing' || status === 'loading') playFrom(index);
     }
-  }, [settings.engine, settings.voice]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [voiceKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Hẹn giờ tắt
   const clearSleep = () => {
@@ -323,6 +432,8 @@ export function useNarrator({ blocks, jobId, title }) {
     settings,
     setSettings: (patch) => setSettings(s => ({ ...s, ...patch })),
     status, index, error, sleepEndsAt, previewing, savedPosition,
+    engines, enginesError, loadEngines,
+    cast, castOn, castVoices, pickVoice, speaker, identifying,
     chapterOf, playFrom, pause, resume, stop, next, prev, setSleep, preview,
     readableCount: readable.length,
     readablePosition: index === null ? 0 : readable.indexOf(index) + 1,

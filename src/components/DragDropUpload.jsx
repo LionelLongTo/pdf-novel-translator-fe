@@ -42,9 +42,9 @@ export function DragDropUpload({ onUploadStart, onUploadSuccess, onUploadError, 
         <div className="upload-icon-circle">
           {uploading ? <RefreshCw className="animate-spin" size={34} /> : <Upload size={34} />}
         </div>
-        <h3 className="upload-heading">{uploading ? 'Đang tải lên & phân tích...' : 'Kéo & thả file PDF hoặc EPUB vào đây'}</h3>
+        <h3 className="upload-heading">{uploading ? 'Đang đọc cuốn sách...' : 'Thả file PDF hoặc EPUB vào đây'}</h3>
         <p className="upload-subheading">
-          {uploading ? 'Vui lòng đợi trong giây lát.' : 'hoặc bấm để chọn file tiểu thuyết từ máy tính'}
+          {uploading ? 'Vui lòng đợi trong giây lát.' : 'hoặc bấm để chọn file trong máy'}
         </p>
 
         <input

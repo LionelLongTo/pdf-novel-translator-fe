@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Play, Square, RefreshCw, Headphones, X, Skull } from 'lucide-react';
-import { api } from '../../lib/api';
+import { Play, Square, RefreshCw, Headphones, X, Skull, Drama } from 'lucide-react';
+import { AgentPicker } from '../../components/AgentPicker';
 
 const FILTERS = [
   { id: 'horror', label: 'Gợi ý cho kinh dị' },
@@ -16,22 +16,12 @@ const SLEEP_OPTIONS = [0, 15, 30, 45, 60, 90];
  */
 export function NarratorPanel({ narrator, onClose, onReadFromView }) {
   const { settings, setSettings, preview, previewing, error, savedPosition, sleepEndsAt, setSleep, playFrom } = narrator;
-  const [engines, setEngines] = useState(null);
-  const [loadError, setLoadError] = useState(null);
+  const { engines, enginesError: loadError, loadEngines, cast, castOn, castVoices } = narrator;
   const [filter, setFilter] = useState('horror');
   const [browserVoices, setBrowserVoices] = useState([]);
 
-  const loadEngines = async () => {
-    setLoadError(null);
-    try {
-      setEngines(await api.getTtsEngines());
-    } catch (e) {
-      setLoadError(e.message);
-      setEngines([]);
-    }
-  };
-
-  useEffect(() => { loadEngines(); }, []);
+  useEffect(() => { loadEngines(); }, [loadEngines]);
+  useEffect(() => { if (castOn) cast.loadKnown(); }, [castOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Giọng tiếng Việt có sẵn trong trình duyệt
   useEffect(() => {
@@ -113,7 +103,57 @@ export function NarratorPanel({ narrator, onClose, onReadFromView }) {
         )}
       </div>
 
+      <div className="narrator-section">
+        <label className="check-row cast-switch">
+          <input
+            type="checkbox" checked={castOn} disabled={settings.engine === 'browser'}
+            onChange={e => { cast.retry(); setSettings({ cast: e.target.checked }); }}
+          />
+          <span><strong><Drama size={15} /> Phân vai</strong> Mỗi nhân vật một giọng, như kịch truyền thanh</span>
+        </label>
+        {settings.engine === 'browser' && <p className="narrator-hint">Chỉ dùng được với bộ đọc VieNeu.</p>}
+        {castOn && (
+          <>
+            <AgentPicker value={settings.agent} onChange={agent => setSettings({ agent })} label="Agent nhận xem ai đang nói" />
+            {cast.error && (
+              <p className="narrator-error" role="alert">
+                {cast.error} Tạm đọc bằng giọng dẫn chuyện. <button className="link-btn" onClick={cast.retry}>Thử lại</button>
+              </p>
+            )}
+            {cast.characters.length === 0
+              ? <p className="narrator-hint">Bấm đọc: agent xem trước từng quãng để biết ai nói câu nào, lần đầu chờ khoảng 10 giây.</p>
+              : (
+                <ul className="cast-list" aria-label="Giọng của từng nhân vật">
+                  {cast.characters.map(({ name, gender }) => {
+                    const voice = castVoices[name];
+                    const key = `${engine.id}|${voice}`;
+                    return (
+                      <li key={name} className={narrator.speaker === name ? 'is-speaking' : ''}>
+                        <span className="cast-name" title={name}>{name}{name === cast.narrator && <small> kể chuyện</small>}</span>
+                        <select className="form-select" value={voice} onChange={e => narrator.pickVoice(name, e.target.value)} aria-label={`Giọng của ${name}`}>
+                          {[gender, gender === 'male' ? 'female' : 'male'].map(g => (
+                            <optgroup key={g} label={g === 'male' ? 'Giọng nam' : 'Giọng nữ'}>
+                              {(engine.voices || []).filter(v => v.gender === g).map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
+                            </optgroup>
+                          ))}
+                        </select>
+                        <button
+                          className="voice-try" onClick={() => preview(engine.id, voice)}
+                          aria-label={previewing === key ? `Dừng nghe thử giọng của ${name}` : `Nghe thử giọng của ${name}`} title="Nghe thử"
+                        >
+                          {previewing === key ? <Square size={13} /> : <Play size={13} />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+          </>
+        )}
+      </div>
+
       <div className="narrator-section narrator-voices">
+        {castOn && <span className="form-label">Giọng dẫn chuyện</span>}
         <div className="narrator-filters" role="group" aria-label="Lọc giọng">
           {FILTERS.map(f => (
             <button key={f.id} className={`chip ${filter === f.id ? 'is-on' : ''}`} onClick={() => setFilter(f.id)}>

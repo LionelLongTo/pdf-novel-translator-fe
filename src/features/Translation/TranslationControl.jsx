@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sliders, AlertCircle, Play, Pause, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, Play, Pause, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { ProgressBar } from '../../components/ProgressBar';
 import { ProviderModelFields } from '../../components/ProviderModelFields';
 import { SOURCE_LANGUAGES } from '../../lib/languages';
@@ -30,12 +30,11 @@ export function TranslationControl({
     <div className="glass-card">
       <div className="card-title-bar">
         <h2 className="card-title">
-          <Sliders size={20} style={{ color: 'var(--color-accent-pink)' }} /> 
-          Cấu hình & Bảng điều khiển
+          Bản dịch
         </h2>
       </div>
 
-      <ProgressBar progress={activeJob.progress} active={isTranslating} />
+      {!isCompleted && <ProgressBar progress={activeJob.progress} active={isTranslating} />}
 
       {statusInfo.queued && (
         <div className="alert alert-info">
@@ -116,7 +115,7 @@ export function TranslationControl({
       {/* Tóm tắt diễn biến cốt truyện (nếu có) */}
       {activeJob.running_summary && (
         <details className="summary-box">
-          <summary>Tóm tắt cốt truyện cuộn chiếu</summary>
+          <summary>Tóm tắt cốt truyện (lộ toàn bộ nội dung)</summary>
           <p>{activeJob.running_summary}</p>
         </details>
       )}

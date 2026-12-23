@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, Download, Pencil, Plus, RefreshCw, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Download, MoonStar, Pencil, Plus, RefreshCw, Trash2, Undo2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { bindingOf } from '../../lib/binding';
 import { fillTiers, moveBook, moveTier, newTierId, removeTier, sameTiers, useShelfLayout } from '../../lib/shelfLayout';
 import { getStatusInfo, displayName, formatEta } from '../../lib/status';
+import { TonightModal } from './TonightModal';
 
 // Kích thước khớp với .shelf-row trong index.css
 const ROW_HEIGHT = 380;
@@ -266,6 +267,7 @@ export function Shelf({ jobs, loading, error, queue, onRead, onOpen, onEdit }) {
   const skipClick = useRef(false);
   const stopDrag = useRef(null);
   const refocus = useRef(null);
+  const [showTonight, setShowTonight] = useState(false);
 
   const finished = useMemo(() => jobs.filter(j => getStatusInfo(j).done), [jobs]);
   const unfinished = useMemo(() => jobs.filter(j => !getStatusInfo(j).done), [jobs]);
@@ -450,6 +452,7 @@ export function Shelf({ jobs, loading, error, queue, onRead, onOpen, onEdit }) {
           {finished.length > 0 && (
             <div className="shelf-tools">
               <span className="shelf-hint">Kéo sách để xếp chỗ</span>
+              <button className="shelf-tonight" onClick={() => setShowTonight(true)}><MoonStar size={16} /> Tối nay đọc gì?</button>
               {layout.canUndo && <button onClick={layout.undo}><Undo2 size={16} /> Hoàn tác</button>}
               <select value="" onChange={e => sortBooks(e.target.value)} aria-label="Tự xếp sách trong từng tầng">
                 <option value="" disabled>Tự xếp...</option>
@@ -512,6 +515,14 @@ export function Shelf({ jobs, loading, error, queue, onRead, onOpen, onEdit }) {
           ))}
         </div>
       </div>
+
+      {showTonight && (
+        <TonightModal
+          onClose={() => setShowTonight(false)}
+          onPick={select}
+          onRead={id => { setShowTonight(false); onRead(id); }}
+        />
+      )}
 
       {carried && (
         <div className="carry" ref={ghostRef} style={{ translate: `${drag.x}px ${drag.y}px`, scale: drag.scale }} aria-hidden="true">

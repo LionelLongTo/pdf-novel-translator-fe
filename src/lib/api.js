@@ -21,7 +21,34 @@ const musicRequest = async (jobId, options) => {
   return res.json();
 };
 
+// Hỏi chuyện sách, phân vai, gợi ý sách: đều do agent trả lời qua backend
+const agentRequest = async (path, method = 'GET', body) => {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  }).catch(() => {
+    throw new Error('Chưa kết nối được máy chủ của app (backend).');
+  });
+  if (res.status === 404) throw new Error('Hãy tắt rồi mở lại NovelTrans để dùng tính năng này.');
+  if (!res.ok) {
+    const { detail } = await res.json().catch(() => ({}));
+    throw new Error(typeof detail === 'string' ? detail : 'Agent chưa trả lời được. Hãy thử lại.');
+  }
+  return res.json();
+};
+
 export const api = {
+  // Hỏi chuyện cuốn sách: { question, answer, refs: [{ index, text }], agent, whole, percent, asked_at }
+  getQuestions: (jobId) => agentRequest(`/ask/${jobId}`),
+  askBook: (jobId, { question, index, whole, agent }) => agentRequest(`/ask/${jobId}`, 'POST', { question, index, whole, agent }),
+  clearQuestions: (jobId) => agentRequest(`/ask/${jobId}`, 'DELETE'),
+
+  // Phân vai: { characters: [{ name, gender, age }], narrator, scanning, error, ready_to, segments: { đoạn: [[tên | null, chữ]] } }
+  getCast: (jobId, start) => agentRequest(`/cast/${jobId}?start=${start}`),
+  scanCast: (jobId, index, agent) => agentRequest(`/cast/${jobId}`, 'POST', { index, agent }),
+
+  // Tối nay đọc gì?: { id, title, author, hours, read_percent, why, heads_up, agent, left }
+  pickTonight: (request) => agentRequest('/tonight', 'POST', request),
+
   // Nhạc agent chọn cho cuốn sách: { picking, error, music: { agent, mood, tracks: [{ id, title, channel, why }] } }
   getMusic: (jobId) => musicRequest(jobId),
   pickMusic: (jobId, agent, wish) => musicRequest(jobId, {

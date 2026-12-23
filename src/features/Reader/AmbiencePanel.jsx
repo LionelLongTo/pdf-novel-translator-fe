@@ -1,16 +1,13 @@
 import React, { useState } from 'react';
 import { CloudRain, Flame, LampDesk, Music, Play, RefreshCw, Sparkles, X } from 'lucide-react';
+import { AgentPicker } from '../../components/AgentPicker';
+import { agentLabel } from '../../lib/agents';
 
 const SCENES = [
   { label: 'Đêm mưa', icon: CloudRain, set: { lamp: true, rain: true, fire: false } },
   { label: 'Bên lò sưởi', icon: Flame, set: { lamp: true, rain: false, fire: true } },
   { label: 'Mưa và lò sưởi', icon: LampDesk, set: { lamp: true, rain: true, fire: true } },
   { label: 'Tắt hết', icon: X, set: { lamp: false, rain: false, fire: false } },
-];
-
-const AGENTS = [
-  { id: 'haiku', label: 'Claude Haiku' },
-  { id: 'hydrogen', label: 'Gemini Hydrogen' },
 ];
 
 function Level({ icon: Icon, label, on, value, min = 5, slider, onToggle, onValue }) {
@@ -35,7 +32,6 @@ export function AmbiencePanel({ settings, update, book, onClose }) {
   const [wish, setWish] = useState('');
   const { music, picking, error } = book;
   const isScene = (set) => Object.entries(set).every(([k, v]) => settings[k] === v);
-  const agentLabel = (id) => AGENTS.find(a => a.id === id)?.label;
 
   return (
     <aside className="narrator-panel" aria-label="Không khí đọc">
@@ -71,16 +67,7 @@ export function AmbiencePanel({ settings, update, book, onClose }) {
 
       <form className="narrator-section" onSubmit={e => { e.preventDefault(); if (!picking) book.pick(settings.agent, wish); }}>
         <span className="form-label"><Music size={14} /> Nhạc theo cuốn sách</span>
-        <div className="narrator-filters" role="radiogroup" aria-label="Agent chọn nhạc">
-          {AGENTS.map(a => (
-            <button
-              key={a.id} type="button" role="radio" aria-checked={settings.agent === a.id} disabled={!!picking}
-              className={`chip ${settings.agent === a.id ? 'is-on' : ''}`} onClick={() => update({ agent: a.id })}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
+        <AgentPicker value={settings.agent} onChange={agent => update({ agent })} disabled={!!picking} label="Agent chọn nhạc" />
         <input
           className="form-input" value={wish} maxLength={200} disabled={!!picking}
           onChange={e => setWish(e.target.value)}

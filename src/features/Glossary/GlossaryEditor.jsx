@@ -1,5 +1,5 @@
 import React from 'react';
-import { UserCheck, Sparkles, Trash2, Plus } from 'lucide-react';
+import { Sparkles, Trash2, Plus } from 'lucide-react';
 
 export function GlossaryEditor({
   activeJob,
@@ -25,7 +25,6 @@ export function GlossaryEditor({
     <div className="glass-card">
       <div className="card-title-bar">
         <h2 className="card-title">
-          <UserCheck size={20} /> 
           Bảng từ vựng <span className="card-count">{glossary.length}</span>
         </h2>
         <button 
